@@ -113,7 +113,7 @@ begin
                                     'note', 'columns migration rolled back; snapshots paused') $b$ $f$;
   end if;
   if to_regclass('cron.job') is not null then
-    perform cron.unschedule(jobid) from cron.job where jobname = 'outdoor-manager-weekly-snapshot';
+    perform cron.unschedule(jobid) from cron.job where jobname in ('outdoor-manager-weekly-snapshot', 'outdoor-manager-monthly-snapshot');
   end if;
 end $$;
 

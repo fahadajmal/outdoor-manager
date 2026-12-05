@@ -8,7 +8,8 @@
  * Writes:
  *   supabase/schema.sql                                   fresh install (typed tables)
  *   supabase/migrations/20261205000000_columns.sql        upgrade from the JSON tables
- *   supabase/migrations/20261205000001_backups.sql        weekly in-database snapshots
+ *   supabase/migrations/20261205000001_backups.sql        in-database snapshots (original weekly policy)
+ *   supabase/migrations/20261205000002_monthly_backups.sql  monthly snapshots, keep only the newest
  *   supabase/rollback/20261205000000_columns_down.sql     undo the columns migration
  */
 import fs from 'node:fs';
@@ -666,7 +667,7 @@ begin
                                     'note', 'columns migration rolled back; snapshots paused') $b$ $f$;
   end if;
   if to_regclass('cron.job') is not null then
-    perform cron.unschedule(jobid) from cron.job where jobname = 'outdoor-manager-weekly-snapshot';
+    perform cron.unschedule(jobid) from cron.job where jobname in ('outdoor-manager-weekly-snapshot', 'outdoor-manager-monthly-snapshot');
   end if;
 end $$;
 
@@ -811,3 +812,7 @@ select backups.take_snapshot('installed');
 commit;
 `;
 out('supabase/migrations/20261205000001_backups.sql', BACKUPS);
+
+if (!fs.existsSync(path.join(root, 'supabase/migrations/20261205000002_monthly_backups.sql'))) {
+  throw new Error('missing supabase/migrations/20261205000002_monthly_backups.sql (maintained by hand; do not drop it)');
+}
