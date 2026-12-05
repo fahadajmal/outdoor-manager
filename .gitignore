@@ -1,0 +1,12 @@
+# Netlify CLI link state (never commit)
+.netlify/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local leftovers
+node_modules/
+*.log
