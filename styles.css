@@ -358,3 +358,16 @@ ul {
     display: none;
   }
 }
+
+/* Sign-in / approval screens (js/backend/auth-screens.js) */
+#omauth{position:fixed;inset:0;z-index:100;background:var(--bg,#f4f6f7);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#omauth .card{background:var(--pan,#fff);border:1px solid var(--line,#d9e0e5);border-top:6px solid var(--g,#0f6b4f);border-radius:8px;padding:22px 22px 18px;width:100%;max-width:380px}
+#omauth h1{font-size:30px;margin:0 0 2px;color:var(--ink,#14212b)}
+#omauth p{margin:6px 0}
+#omauth form{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+#omauth .btn{width:100%}
+#omauth .lk{font-size:13px}
+#omauth .err{color:var(--r,#b83a24);font-size:13px;min-height:1em}
+#omauth .ok{color:var(--g,#0f6b4f);font-size:13px}
+#omauth .links{display:flex;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap}
+body.omauth nav,body.omauth main{display:none}
