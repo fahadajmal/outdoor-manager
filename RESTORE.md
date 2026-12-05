@@ -4,8 +4,8 @@ There are three layers. Use the newest one that has what you need.
 
 | Layer | Where | How often | Survives losing the project? |
 |---|---|---|---|
-| Owner download (`outdoor-manager-backup-YYYY-MM-DD.json`) | Your computer / Drive | When you click it (do it weekly) | **Yes** |
-| In-database snapshots (`backups.snapshots`) | Same Supabase database, not reachable from the app or API | Every 6-7 days via the keep-alive, newest 8 kept | No |
+| Owner download (`outdoor-manager-backup-YYYY-MM-DD.json`) | Your computer / Drive | When you click it (at least monthly; weekly is safer) | **Yes** |
+| In-database snapshots (`backups.snapshots`) | Same Supabase database, not reachable from the app or API | At most every 30 days via the keep-alive; only the newest scheduled copy is kept | No |
 | Legacy JSON tables (`legacy.*`) | Same database | Frozen at the moment of the columns migration | No |
 
 The free plan has no Supabase-managed backups you can restore yourself, so the
@@ -31,10 +31,11 @@ select backups.restore_snapshot(42);
 select backups.restore_snapshot(42, array['bookings','holds']);
 ```
 
-A safety snapshot (`reason = 'before restore'`) is taken first, so a restore can
-itself be undone by restoring that snapshot. Sign-in accounts are never deleted;
-profiles only get their name and role put back. Open apps pick up the change
-after a reload.
+A safety snapshot (`reason` starts with `before restore`) is taken first, so a
+restore can itself be undone by restoring that snapshot. The safety copy is kept
+until the next monthly scheduled copy succeeds; it is not deleted at once.
+Sign-in accounts are never deleted; profiles only get their name and role put
+back. Open apps pick up the change after a reload.
 
 ## Restoring from the Owner download file
 

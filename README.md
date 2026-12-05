@@ -63,7 +63,7 @@ To add or change a field: edit `js/backend/record-schema.js`, run
 ## Setting up a brand-new project
 
 1. Create a free project at <https://supabase.com>.
-2. **SQL Editor**: run `supabase/schema.sql`, then `supabase/migrations/20261205000001_backups.sql`.
+2. **SQL Editor**: run `supabase/schema.sql`, then `supabase/migrations/20261205000001_backups.sql`, then `supabase/migrations/20261205000002_monthly_backups.sql`.
    (You do **not** need `20261205000000_columns.sql` on a new project; it does nothing there.)
 3. **Project Settings -> API**: put the Project URL and the *publishable* key in `config.js`.
    Both are public by design (see "Keys" below). Never put the secret / `service_role` key anywhere in this repo.
@@ -114,12 +114,12 @@ Once the team has signed up you can also turn off **Allow new users to sign up**
 Free projects pause after about a week without activity. The GitHub workflow calls
 `om_keepalive()` on Mondays and Thursdays; it reads the URL and key from `config.js`
 (no secrets) and fails visibly if the project does not answer. The same call takes
-an in-database snapshot when the last one is over 6 days old (8 are kept).
+an in-database snapshot when the last scheduled copy is over 30 days old. Only the newest scheduled copy is kept; a pre-restore safety copy is kept until the next monthly copy succeeds.
 GitHub stops scheduled workflows after 60 days without repository activity: re-enable
 it from the Actions tab if GitHub emails you. Details and restore steps: [RESTORE.md](RESTORE.md).
 
-Snapshots live inside the same database. **Download the Owner backup file weekly**
-and keep it off-site; that is the only copy that survives losing the project.
+Snapshots live inside the same database. **Download the Owner backup file at least monthly**
+(weekly is safer) and keep it off-site; that is the only copy that survives losing the project.
 
 ## Running locally
 
