@@ -1,170 +1,135 @@
 # Outdoor Manager
 
-Billboard business app: plain HTML + vanilla JavaScript, **no build step**.
-Hosted free on Netlify, with Supabase (free tier) for the shared database,
-logins, roles and site photos.
+Billboard business app: plain HTML and native ES modules, **no build step**.
+Hosted free on Netlify, with Supabase (free plan) for the shared database,
+sign-in, roles, realtime updates and site photos.
+
+* [PERMISSIONS.md](PERMISSIONS.md) - who can read and change what
+* [RESTORE.md](RESTORE.md) - backups, restoring, rolling back, un-pausing
 
 ## Files
 
-| File | What it is |
+| Path | What it is |
 |---|---|
-| `index.html` | The whole app |
-| `om-backend.js` | Supabase layer: sign-in screen, database + realtime, photo upload, downloads |
-| `config.js` | **Your Supabase URL and public key** (the only file you edit) |
-| `supabase/schema.sql` | Run once in Supabase: tables, security rules, photo bucket, realtime |
-| `vendor/` | Local copies of supabase-js 2.120.0 and SheetJS (xlsx) 0.18.5 - no CDN needed |
-| `netlify.toml` | Netlify settings (publish folder, security + cache headers) |
-| `backup-claude-version/` | The original Claude-hosted version, kept for reference |
+| `index.html` | Page shell. Loads the vendored libraries, `config.js`, `styles.css`, then `js/app.js` |
+| `config.js` | Your Supabase URL and **publishable** key (the only file you normally edit) |
+| `styles.css` | All styles |
+| `js/` | The app, as native ES modules (see the map below) |
+| `vendor/` | Local copies of supabase-js 2.120.0 and SheetJS (xlsx) 0.18.5 - no CDN |
+| `supabase/schema.sql` | Complete database for a **new** project (safe to re-run) |
+| `supabase/migrations/` | Upgrades for the existing project, applied in file-name order |
+| `supabase/rollback/` | Undo script for the columns migration |
+| `tools/generate-sql.mjs` | Regenerates every SQL file from `js/backend/record-schema.js` |
+| `netlify.toml` | Publish folder, security headers (CSP, HSTS...), cache rules |
+| `.github/workflows/supabase-keepalive.yml` | Twice-weekly ping that keeps the free project awake and drives snapshots |
 
-## One-time setup
+### Module map (`js/`)
 
-### 1. Supabase
+| Module | Responsibility |
+|---|---|
+| `app.js` | Entry point: boots the backend, subscribes to data, first render |
+| `state.js` | The single mutable app state object |
+| `config/constants.js` | Tabs, roles to tabs, categories, month labels, defaults |
+| `utils/format.js`, `utils/dom.js` | Number/date formatting, HTML escaping, small DOM helpers |
+| `core/calendar.js`, `core/roles.js`, `core/sites.js`, `core/calculations.js` | Month maths, role/tab rules, site lookups, all P&L / occupancy / cash numbers |
+| `data/actions.js` | Add / edit / delete records (goes through `OMB.db`) |
+| `data/importers.js` | Excel/CSV import and export, the Owner backup download, local-data import |
+| `ui/render.js`, `ui/tabs.js`, `ui/sections.js`, `ui/widgets.js` | Rendering: shell + nav, one function per tab, shared sections, form widgets |
+| `ui/events.js` | Click/change handlers (event delegation) |
+| `backend/index.js` | `OMB`: boot, auth, profiles/roles, photo + download helpers |
+| `backend/auth-screens.js` | Sign-in / sign-up / reset / "waiting for approval" screens |
+| `backend/cloud-store.js` | Typed tables <-> app records, realtime, catch-up after a drop, local import |
+| `backend/record-schema.js` | **Single source of truth** mapping app fields to table columns |
+| `backend/files.js` | Photo shrinking + upload, CSV/JSON downloads |
 
-1. Create a free project at <https://supabase.com> (or use the one you already have).
-2. **SQL Editor -> New query**, paste all of `supabase/schema.sql`, click **Run**. It is safe to run again.
-3. **Project Settings -> API**: copy the *Project URL* and the *publishable* key (`sb_publishable_...`, or the legacy `anon` key).
-   Paste them into `config.js` as `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
-   These two values are public by design. Never paste the `service_role` / secret key anywhere in this project.
+## Database design
 
-### 2. Netlify (pick one)
+One table per record type (`sites`, `bookings`, `holds`, `quotes`, `payments`,
+`expenses`, `receivables`, `invoice_payments`, `field_proofs`, `activity_log`)
+plus `clients`, `settings` and `profiles`. Every app field has a real, typed
+column (dates are `date`, money is `numeric`, ...). Each table also has an
+`extra jsonb` column: any value that does not fit its column (for example an
+amount typed as `"1,234"`) or any future field is kept there instead of being
+lost, and the app reads it back unchanged.
 
-**Drag and drop (easiest):** go to <https://app.netlify.com/drop>, drag this whole folder in. You get a URL like `https://something.netlify.app` (rename it under Site configuration -> Change site name).
+The database stamps `created_by`, `created_at` and `updated_at` itself, and
+activity-log rows get the real signed-in user and server time (they cannot be
+forged or edited, even by the Owner). Row Level Security enforces the roles in
+[PERMISSIONS.md](PERMISSIONS.md).
 
-**Git:** push this folder to a GitHub repo, then Netlify -> *Add new site -> Import from Git*. Leave *Build command* empty and set *Publish directory* to `.` (the included `netlify.toml` already says this).
+To add or change a field: edit `js/backend/record-schema.js`, run
+`node tools/generate-sql.mjs`, and add a new migration for the existing project.
 
-### 3. Tell Supabase your site address (needed for email links)
+## Setting up a brand-new project
 
-**Authentication -> URL Configuration**
+1. Create a free project at <https://supabase.com>.
+2. **SQL Editor**: run `supabase/schema.sql`, then `supabase/migrations/20261205000001_backups.sql`.
+   (You do **not** need `20261205000000_columns.sql` on a new project; it does nothing there.)
+3. **Project Settings -> API**: put the Project URL and the *publishable* key in `config.js`.
+   Both are public by design (see "Keys" below). Never put the secret / `service_role` key anywhere in this repo.
+4. **Authentication -> URL Configuration**: set *Site URL* and *Redirect URLs* to your Netlify address.
+5. **Authentication -> email**: see "Email" below before inviting anyone.
+6. Deploy to Netlify (Git import or drag-and-drop; no build command, publish directory `.`).
+7. Open the site and **create your own account first: the first account becomes the Owner.**
+   Everyone after that is *Pending* until the Owner gives them a role on the **Users** tab.
 
-* **Site URL:** your Netlify address, e.g. `https://outdoor-manager.netlify.app`
-* **Redirect URLs:** add the same address (and `http://localhost:8080` if you test locally)
+## Upgrading the existing project (pfbuvvikttyfmolufcla)
 
-Without this, the "confirm your email" and "reset password" links point at `localhost` and will not work.
+The live project still has the first version (all records as JSON in one
+`entries` table). Do this **before entering real data**, in this order, in one sitting:
 
-### 4. Create the accounts
+1. Owner: **Reports -> Export all data (backup)** and keep the file (it is your undo of last resort).
+2. SQL Editor: run `supabase/migrations/20261205000000_columns.sql`.
+   It runs in one transaction, copies every record into the new tables, checks that
+   nothing is missing (and aborts if anything is), and moves the old tables into a
+   `legacy` schema the API cannot reach. Running it twice is harmless.
+3. SQL Editor: run `supabase/migrations/20261205000001_backups.sql`.
+4. Deploy this version of the site **straight away**. The old site cannot save once
+   step 2 has run (its `entries` table is gone from the API).
 
-1. Open your Netlify address, click **Create account**, and sign up with **your** email + a password.
-   If email confirmation is on (the Supabase default), click the link in the confirmation email, then sign in.
-   **The first account created becomes the Owner.** Do this yourself before sharing the link.
-2. Anyone else signs up the same way. New accounts are **Pending** and see nothing until you open **Users** (Owner only) and give them a role.
+Undo: `supabase/rollback/20261205000000_columns_down.sql` (see RESTORE.md).
 
-   | Role | Can use |
-   |---|---|
-   | Owner | Everything, including **Users** |
-   | Sales | Inventory, rate card, planner, clients, bookings, pipeline, insights |
-   | Field | Dashboard and field proof (photos) |
-   | Accounts | Expenses, invoices, receivables, financials, cash, reports |
+## Keys
 
-   The role is enforced by the database (Row Level Security), not just by hiding tabs.
-3. Optional once your team has signed up: Supabase -> Authentication -> Sign In / Providers -> turn off **Allow new users to sign up**, so strangers cannot create (Pending) accounts. You can add people later from Authentication -> Users.
+`config.js` holds the publishable key. That is fine: it only identifies the
+project and gives the rights of an anonymous visitor, which here is nothing
+except signing up/in and calling the keep-alive. Every table refuses `anon`,
+and signed-in users only get what their role allows. The secret key is never used.
 
-## Moving your old browser-only data
+## Email
 
-If you used the old version outside Claude, its data lives in that browser's storage. Open the new site **in the same browser** and sign in as Owner: a banner offers **Import into the shared database**. Do it once. (The browser copy is kept under `om-local-imported` as a safety net.)
+Supabase's built-in mailer only delivers to members of your Supabase organisation
+and only a few emails per hour. That is not enough for staff sign-up confirmations
+or password resets. Either:
 
-## Updating later
+* set up free custom SMTP (for example Brevo: 300 emails/day) under
+  **Authentication -> Emails -> SMTP settings**, or
+* turn off **Confirm email** (Authentication -> Sign In / Providers -> Email). New
+  accounts are still *Pending* and see nothing until the Owner approves them.
 
-Edit the files, then drag the folder to Netlify again (Deploys -> *Drag and drop*) or `git push`.
-Photos go to the public `photos` bucket in Supabase Storage (10 MB limit per file, images only; large photos are shrunk in the browser first).
+Once the team has signed up you can also turn off **Allow new users to sign up**.
+
+## Keep-alive and backups
+
+Free projects pause after about a week without activity. The GitHub workflow calls
+`om_keepalive()` on Mondays and Thursdays; it reads the URL and key from `config.js`
+(no secrets) and fails visibly if the project does not answer. The same call takes
+an in-database snapshot when the last one is over 6 days old (8 are kept).
+GitHub stops scheduled workflows after 60 days without repository activity: re-enable
+it from the Actions tab if GitHub emails you. Details and restore steps: [RESTORE.md](RESTORE.md).
+
+Snapshots live inside the same database. **Download the Owner backup file weekly**
+and keep it off-site; that is the only copy that survives losing the project.
 
 ## Running locally
 
-`npx serve .` or `python3 -m http.server 8080` in this folder, then open <http://localhost:8080>.
-(Add that address to the Supabase Redirect URLs.)
+`python3 -m http.server 8080` in this folder, open <http://localhost:8080>, and add
+that address to the Supabase Redirect URLs. Without a configured `config.js` the app
+offers a browser-only offline mode.
 
-## Backups and Data Protection
+## Free-plan limits
 
-Your business data is critical. This app provides multiple backup strategies:
-
-### 1. Client-Side Download (Available Now)
-
-**Owner** can download a full backup anytime from the **Reports** tab:
-
-* Click **Export all data (backup)** to download `outdoor-manager-backup-YYYY-MM-DD.json`
-* Contains all entries, clients, and settings in one JSON file
-* Keeps in a safe place (cloud storage, offline drive)
-* No business data is ever committed to this public GitHub repo
-
-**To restore from a backup**:
-1. Go to Supabase Dashboard → SQL Editor
-2. Run the restore script (see `RESTORE.md` for details)
-3. Or contact the Owner to upload via the app
-
-**Excel Export**: Also available on Reports tab - downloads separate CSV files for P&L, invoices, receivables, etc. for analysis in Excel.
-
-### 2. Server-Side Automatic Backups (Recommended)
-
-A weekly automatic backup system is available using PostgreSQL's native features:
-
-**To set up**:
-1. Run the migration: `supabase/migrations/20261205000001_backups.sql`
-2. For **Supabase free tier**: Manual only - Owner triggers backup from Reports tab (future)
-3. For **Supabase Pro/paid tier**: Uncomment the `pg_cron` section at end of migration file
-4. Automatic weekly backups will run every Sunday at 2 AM UTC
-5. Keeps last 8 weeks of backups (older backups are auto-deleted)
-
-**Manual backup** (via SQL Editor):
-```sql
-select backups.create_backup(auth.uid(), 'Manual backup before migration');
-```
-
-**List backups**:
-```sql
-select * from backups.list_backups();
-```
-
-**Restore a backup** (use backup_id from list):
-```sql
-select backups.restore_backup(123);  -- Replace 123 with actual backup_id
-```
-
-**Storage location**: All backups are stored in a private `backups` schema within your Supabase database, NOT exposed via the API. Only the Owner role can list or restore backups.
-
-### 3. Keep Supabase Project Alive
-
-**Problem**: Free-tier Supabase projects auto-pause after ~7 days of inactivity. When paused, the app won't load until you restore it via the Supabase Dashboard.
-
-**Solution**: This repo includes a GitHub Actions workflow that pings your project every 5 days:
-
-* File: `.github/workflows/supabase-keepalive.yml`
-* Runs automatically (no setup needed)
-* Makes a lightweight anonymous request every 5 days
-* Counts as activity → prevents auto-pause
-* **Important**: GitHub disables scheduled workflows after 60 days of repository inactivity
-
-**Mitigation if repo goes inactive**:
-- Make a commit or push to the repo every 2 months
-- Or manually run the workflow from the GitHub Actions tab
-- Or manually open the Supabase Dashboard once a month
-
-**To manually trigger the workflow**: Go to your GitHub repo → Actions → "Supabase Keep-Alive" → Run workflow
-
-### 4. Supabase Point-in-Time Recovery (Paid Plans Only)
-
-If you're on Supabase Pro or higher, enable Point-in-Time Recovery in your project settings for continuous backups.
-
----
-
-## Role Permissions
-
-See `PERMISSIONS.md` for the complete permission matrix. Summary:
-
-| Role | Can Access |
-|------|------------|
-| **Owner** | Everything, including **Users** tab to manage roles |
-| **Sales** | Inventory, rate card, planner, clients, bookings, pipeline, insights |
-| **Field** | Dashboard and field proof (photos) |
-| **Accounts** | Expenses, invoices, receivables, financials, cash, reports |
-| **Pending** | Nothing (waiting for Owner to assign a role) |
-
-**Security**: Roles are enforced at the database level via Row Level Security (RLS), not just by hiding tabs. Even if someone bypasses the UI, the database will reject unauthorized operations.
-
-**Permission Details**: See `PERMISSIONS.md` for which role can create/modify/delete each record type.
-
----
-
-## Notes
-
-* **Supabase free-tier pause**: Prevented by the GitHub Actions keep-alive workflow (runs every 5 days). If the app stops loading, restore the project via Supabase Dashboard, then check that GitHub Actions is still active.
-* **Email rate limits**: Supabase's built-in email sender is rate-limited (a few emails per hour). If sign-ups or resets stop sending, set up your own SMTP under Authentication → Emails → SMTP Settings.
-* **Service role key**: `config.js` ships with the site and is public. If you ever see a `service_role` key in it, remove it immediately and rotate that key in Supabase Dashboard → Project Settings → API.
+500 MB database, 1 GB file storage, 5 GB egress/month, 50,000 monthly active users.
+The app's data is tiny (the live database is 12 MB, mostly Supabase's own tables);
+photos are shrunk in the browser before upload (10 MB hard limit per file), so
+storage is the first limit you are likely to reach: thousands of proof photos.

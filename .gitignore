@@ -10,3 +10,8 @@ Thumbs.db
 # Local leftovers
 node_modules/
 *.log
+
+# Business data must never land in this public repo
+outdoor-manager-backup-*.json
+*.csv
+*.xlsx

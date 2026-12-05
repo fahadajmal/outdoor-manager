@@ -1,162 +1,73 @@
-# Outdoor Manager - Role Permissions Matrix
+# Permissions
 
-This document describes exactly what each role can see and do in the application. The permissions are enforced at the database level via Row Level Security (RLS), not just by hiding UI elements.
+Roles are enforced **in the database** with Row Level Security (see
+`supabase/schema.sql`, functions `private.can_write_entry`, `private.can_modify_entry`,
+`private.can_write_config`). Hiding a tab in the app is only convenience; the
+matrix below is what the database actually allows, and it is covered by an
+automated test that tries every action as every role.
 
-## Roles Overview
+R = read, W = create / edit / delete, A = create only (append), - = nothing.
 
-- **Owner** - Full access to everything, including user management
-- **Sales** - Inventory, planning, clients, bookings, pipeline, analytics
-- **Field** - Dashboard and field proof logging only
-- **Accounts** - Financial tracking: expenses, invoices, receivables, reports
-- **Pending** - No access; waiting for Owner to assign a role
+| Table (app code) | Tab(s) where it is edited | Owner | Sales | Field | Accounts | Pending | Not signed in |
+|---|---|---|---|---|---|---|---|
+| `sites` (s) | Inventory | W | W | R | R | - | - |
+| `bookings` (b) | Bookings, Planner | W | W | R | R | - | - |
+| `holds` (h) | Planner | W | W | R | R | - | - |
+| `quotes` (q) | Planner, Pipeline | W | W | R | R | - | - |
+| `payments` (y) - payment schedule | Expenses | W | W | R | W | - | - |
+| `expenses` (x) | Expenses | W | R | R | W | - | - |
+| `receivables` (r) | Receivables | W | R | R | W | - | - |
+| `invoice_payments` (i) | Invoices | W | R | R | W | - | - |
+| `field_proofs` (p) | Field proof | W | R | W | R | - | - |
+| `activity_log` (l) | (written automatically) | A | A | A | A | - | - |
+| `clients` | Clients | W | W | R | W | - | - |
+| `settings` (company, tax, rates, permits...) | Rate card, Financials, Cash... | W (+delete) | W | R | W | - | - |
+| `profiles` | Users | R/W all; only one who changes roles | own row: R, edit name | own row: R, edit name | own row: R, edit name | own row: R, edit name | - |
+| Storage `photos` (upload) | Field proof, Inventory | any folder, manage all | own folder | own folder | own folder | - | - |
+| Storage `photos` (view) | | public URL | public URL | public URL | public URL | public URL | public URL |
 
----
+Extra rules the database enforces:
 
-## Tab Access Matrix
+* The first account ever created becomes Owner; every later account starts as **Pending**.
+* Only the Owner can change roles or anyone's email. Nobody can promote themselves.
+  There must always be at least one Owner (the last Owner cannot be demoted).
+* `created_by`, `created_at`, `id` are set by the database and cannot be changed or faked.
+* Activity-log rows are stamped with the real user id, their profile name and server time,
+  and **cannot be edited or deleted by anyone, including the Owner** (append-only).
+* Photos: members can only upload into a folder named after their own user id, images only,
+  10 MB max. Only the Owner can delete or replace photos.
+* Not-signed-in visitors can only sign up / sign in and call `om_keepalive()`.
 
-| Tab | Owner | Sales | Field | Accounts | Description |
-|-----|-------|-------|-------|----------|-------------|
-| Dashboard | ✅ | ✅ | ✅ | ✅ | Key metrics, needs attention, cash flow |
-| Inventory | ✅ | ✅ | ❌ | ❌ | Site list, rates, permits, details |
-| Rate card | ✅ | ✅ | ❌ | ❌ | Pricing, minimum rates, site sheets |
-| Planner | ✅ | ✅ | ❌ | ❌ | Monthly booking grid, holds |
-| Clients | ✅ | ✅ | ❌ | ❌ | Client directory, contacts, terms |
-| Bookings | ✅ | ✅ | ❌ | ❌ | Add/edit bookings, campaign history |
-| Pipeline | ✅ | ✅ | ❌ | ❌ | Quotes, win/loss tracking |
-| Field proof | ✅ | ✅ | ✅ | ❌ | Photo proof logging, proof log |
-| Expenses | ✅ | ❌ | ❌ | ✅ | Log additional expenses, payment schedule |
-| Invoices | ✅ | ❌ | ❌ | ✅ | Invoice register, mark paid, settings |
-| Receivables | ✅ | ❌ | ❌ | ✅ | Aging report, import aging, add receivables |
-| Financials | ✅ | ❌ | ❌ | ✅ | P&L, cost analysis, JV statements |
-| Insights | ✅ | ✅ | ❌ | ❌ | Analytics, pricing intelligence, trends |
-| Cash | ✅ | ❌ | ❌ | ✅ | Cash flow, payment timing |
-| Reports | ✅ | ❌ | ❌ | ✅ | CSV exports, full backup, activity log |
-| Users | ✅ | ❌ | ❌ | ❌ | User management, role assignment (Owner only) |
+## Tabs per role (app)
 
----
+| Role | Tabs |
+|---|---|
+| Owner | all, plus Users and "View as" |
+| Sales | Dashboard, Inventory, Rate card, Planner, Clients, Bookings, Pipeline, Insights |
+| Field | Dashboard, Field proof |
+| Accounts | Dashboard, Expenses, Invoices, Receivables, Financials, Cash, Reports |
+| Pending | "Waiting for approval" screen only |
 
-## Record Type Permissions
+## Ambiguities and decisions to confirm
 
-This table shows which roles can **CREATE** and **MODIFY/DELETE** each type of record:
-
-| Record Type | Description | Owner | Sales | Field | Accounts | Notes |
-|-------------|-------------|-------|-------|-------|----------|-------|
-| **Sites** (s) | Billboard inventory | ✅ / ✅ | ✅ / ✅ | ❌ / ❌ | ✅ / ✅ | Delete: Owner only |
-| **Bookings** (b) | Client bookings | ✅ / ✅ | ✅ / ✅ | ❌ / ❌ | ❌ / ❌ | |
-| **Holds** (h) | Prospective holds | ✅ / ✅ | ✅ / ✅ | ❌ / ❌ | ❌ / ❌ | |
-| **Quotes** (q) | Sales pipeline | ✅ / ✅ | ✅ / ✅ | ❌ / ❌ | ❌ / ❌ | |
-| **Payments** (y) | Scheduled payments | ✅ / ✅ | ✅ / ✅ | ❌ / ❌ | ❌ / ❌ | Rent, tax, PR |
-| **Expenses** (x) | Extra costs | ✅ / ✅ | ❌ / ❌ | ❌ / ❌ | ✅ / ✅ | Beyond budget |
-| **Receivables** (r) | Aging report items | ✅ / ✅ | ❌ / ❌ | ❌ / ❌ | ✅ / ✅ | |
-| **Invoice Payments** (i) | Mark invoice paid | ✅ / ✅ | ❌ / ❌ | ❌ / ❌ | ✅ / ✅ | |
-| **Field Proofs** (p) | Site photos | ✅ / ✅ | ✅ / ✅ | ✅ / ❌ | ❌ / ❌ | Field can create, not delete |
-| **Audit Log** (l) | Activity log | ✅ / ✅ | ✅ / ❌ | ✅ / ❌ | ✅ / ❌ | Everyone logs, Owner deletes |
-| **Clients** | Client directory | ✅ / ✅ | ✅ / ✅ | ❌ / ❌ | ✅ / ✅ | |
-| **Settings** | App config | ✅ / ✅ | ✅ / ✅ | ❌ / ❌ | ✅ / ✅ | Delete: Owner only |
-
-### Legend
-- ✅ / ✅ = Can CREATE / Can MODIFY or DELETE
-- ✅ / ❌ = Can CREATE / Cannot MODIFY or DELETE
-- ❌ / ❌ = No access
-
----
-
-## Detailed Permission Rules
-
-### Database-Level Enforcement (RLS)
-
-All permissions are enforced by PostgreSQL Row Level Security policies in `supabase/schema.sql`:
-
-```sql
--- Function: can_write_entry(t)
--- Returns true if the user's role can create/modify records of type t
-Owner:    all types (b, h, q, s, y, x, r, i, p, l)
-Sales:    b, h, q, s, y, l  (bookings, holds, quotes, sites, payments, log)
-Field:    p, l              (proofs, log)
-Accounts: x, r, i, l        (expenses, receivables, invoice-paid, log)
-
--- Function: can_modify_entry(t)
--- Returns true if the user's role can modify/delete records of type t
--- Same as can_write_entry EXCEPT:
-Audit Log (l): Only Owner can modify or delete
-
--- Function: can_write_config()
--- Returns true for: Owner, Sales, Accounts
--- Controls: clients table, settings table, site records
-```
-
-### UI-Level Restrictions
-
-The UI hides tabs and actions based on role, but the database prevents unauthorized actions even if someone bypasses the UI.
-
-### Photo Upload
-
-- **Sites tab**: Owner, Sales, Accounts can upload site photos
-- **Field Proof tab**: Anyone with access to the tab can upload proof photos (Owner, Sales, Field)
-- Photos are stored in Supabase Storage bucket `photos` (public read, authenticated write with RLS)
-
-### Special Cases
-
-1. **Audit Log**
-   - Everyone can append to the log (every action is logged with the user's name)
-   - Only Owner can delete log entries (to prevent tampering)
-
-2. **Sites**
-   - Owner, Sales, Accounts can add/edit sites
-   - Only Owner can permanently delete sites (to prevent accidental data loss)
-
-3. **Settings**
-   - Owner, Sales, Accounts can update settings
-   - Only Owner can delete settings records
-
-4. **User Management**
-   - Only Owner can see the Users tab
-   - Only Owner can change user roles
-   - The last Owner cannot be demoted (enforced by database trigger)
-
----
-
-## Workflow Examples
-
-### Booking Workflow
-1. **Sales** creates a quote in Pipeline
-2. **Sales** marks quote as "Won" → automatically creates bookings
-3. **Field** logs proof photos daily for live sites
-4. **Accounts** receives payment, marks invoice paid in Invoices tab
-
-### Financial Workflow
-1. **Sales** books campaigns → revenue shows in Financials
-2. **Accounts** logs extra expenses in Expenses tab
-3. **Accounts** imports aging report in Receivables
-4. **Accounts** downloads CSV reports or full backup
-5. **Owner** reviews everything via Dashboard and Insights
-
----
-
-## Security Notes
-
-1. **RLS is Mandatory**: Even if the UI is modified, the database will reject unauthorized operations
-2. **Service Role Key**: Never expose the `service_role` key in `config.js` - it bypasses RLS
-3. **Publishable Key**: The `anon`/`publishable` key in `config.js` is safe to expose - all security is via RLS
-4. **Pending Users**: New signups are `Pending` by default and cannot see anything until Owner assigns a role
-
----
-
-## Testing Permissions
-
-To verify permissions are correctly enforced:
-
-1. Create test users with each role
-2. Attempt to access restricted tabs (should redirect)
-3. Attempt to modify records via browser console (should fail with RLS error)
-4. Check the activity log shows all actions with correct user attribution
-
----
-
-## Changes for Multi-Company Setup
-
-If running multiple companies in one Supabase project:
-- Add a `company_id` column to all tables
-- Update RLS policies to filter by `company_id`
-- Add company selection to the sign-in flow
-- Current setup assumes single company (all users see all data)
+1. **Every member can read everything.** Field staff can read financials, invoices and
+   client data through the API even though their tabs hide them. Splitting reads per
+   role is possible but means some dashboards would show partial numbers. Decide if
+   this matters for your team.
+2. **Payments (payment schedule).** It lives on the Expenses tab, which Sales does not see,
+   yet the original rules let Sales write it and did **not** let Accounts write it (so
+   Accounts got an error). Changed: Accounts can now write it; Sales keeps write access.
+   Confirm whether Sales should lose it.
+3. **Sales can edit sites and settings** (rates, permits, company details) and **Accounts can
+   edit clients and settings**. Settings is one shared record, so any of Owner/Sales/Accounts
+   can change tax %, target margin etc. Only the Owner can delete it.
+4. **Field cannot edit clients or settings**, only add proof photos.
+5. **Activity log is now append-only for everyone.** Before, the Owner could edit or delete
+   log rows. Logs are now trustworthy, but mistakes in them cannot be removed.
+6. **"View as" is cosmetic.** When the Owner views as another role, the screen changes but the
+   database still applies Owner rights.
+7. **Backup download.** "Export all data (backup)" is on the Reports tab, so Accounts can
+   download it as well as the Owner. It only contains data they can already read.
+8. **Photos are public.** Anyone with a photo's link can open it (links contain a random
+   UUID, so they cannot be guessed or listed). Do not upload anything you would not want
+   seen if a link were forwarded.

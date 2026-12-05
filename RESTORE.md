@@ -1,210 +1,81 @@
-# Outdoor Manager - Data Restore Procedures
+# Backups and restoring
 
-This document explains how to restore your data from various backup sources.
+There are three layers. Use the newest one that has what you need.
 
----
+| Layer | Where | How often | Survives losing the project? |
+|---|---|---|---|
+| Owner download (`outdoor-manager-backup-YYYY-MM-DD.json`) | Your computer / Drive | When you click it (do it weekly) | **Yes** |
+| In-database snapshots (`backups.snapshots`) | Same Supabase database, not reachable from the app or API | Every 6-7 days via the keep-alive, newest 8 kept | No |
+| Legacy JSON tables (`legacy.*`) | Same database | Frozen at the moment of the columns migration | No |
 
-## Restore from Client-Side JSON Backup
+The free plan has no Supabase-managed backups you can restore yourself, so the
+Owner download is the only off-site copy. All commands below are run in
+**Supabase -> SQL Editor** (which runs as the database owner; none of these
+functions can be called from the app or with the public key).
 
-If you have a JSON backup file from the **Reports** tab (e.g., `outdoor-manager-backup-2026-12-05.json`):
+## Taking a backup
 
-### Option 1: Via SQL Editor (Recommended)
+* App: **Reports -> Export all data (backup)** (Owner or Accounts).
+* Snapshot now: `select backups.take_snapshot('before big import');`
+* See snapshots:
+  ```sql
+  select id, taken_at, reason, counts from backups.snapshots order by id desc;
+  ```
 
-1. Open your JSON backup file in a text editor
-2. Go to Supabase Dashboard → SQL Editor → New Query
-3. Use this restore script:
-
-```sql
--- WARNING: This will DELETE all existing data and replace it with the backup!
--- Make a backup of current data first if unsure.
-
-do $$
-declare
-  v_backup jsonb;
-begin
-  -- Paste your backup JSON here (replace 'YOUR_BACKUP_JSON_HERE' with the entire content of your backup file)
-  v_backup := 'YOUR_BACKUP_JSON_HERE'::jsonb;
-  
-  -- Clear existing data
-  delete from public.entries;
-  delete from public.clients;
-  delete from public.settings;
-  
-  -- Restore entries
-  insert into public.entries (id, data, created_at, updated_at)
-  select 
-    value->>'id',
-    value - 'id' - 'created_at' - 'updated_at',
-    coalesce((value->>'created_at')::timestamptz, now()),
-    coalesce((value->>'updated_at')::timestamptz, now())
-  from jsonb_array_elements(v_backup->'entries');
-  
-  -- Restore clients
-  insert into public.clients (id, data, updated_at)
-  select 
-    key,
-    value,
-    now()
-  from jsonb_each(v_backup->'clients');
-  
-  -- Restore settings
-  insert into public.settings (id, data, updated_at)
-  values ('cfg', v_backup->'settings', now());
-  
-  raise notice 'Restore complete!';
-end $$;
-```
-
-4. Replace `'YOUR_BACKUP_JSON_HERE'` with the **entire content** of your backup file (including the outer braces)
-5. Click **Run**
-6. Refresh the app - your data should be restored
-
-### Option 2: Via Import Feature (Future)
-
-The app will have a built-in restore feature in a future update. For now, use Option 1.
-
----
-
-## Restore from Server-Side Backup
-
-If you have a weekly backup in the `backups` schema:
-
-### 1. List available backups
+## Restoring from a snapshot
 
 ```sql
-select * from backups.list_backups();
+-- everything (every record table, clients, settings; profile names/roles)
+select backups.restore_snapshot(42);
+-- only some tables
+select backups.restore_snapshot(42, array['bookings','holds']);
 ```
 
-This shows:
-- `backup_id`: ID to use for restore
-- `backup_date`: When the backup was taken
-- `record_count`: How many records
-- `size_mb`: Backup size
-- `created_by_email`: Who created it
-- `notes`: Description
+A safety snapshot (`reason = 'before restore'`) is taken first, so a restore can
+itself be undone by restoring that snapshot. Sign-in accounts are never deleted;
+profiles only get their name and role put back. Open apps pick up the change
+after a reload.
 
-### 2. Restore from a backup
+## Restoring from the Owner download file
 
 ```sql
--- Replace 123 with the backup_id from step 1
-select backups.restore_backup(123);
+select backups.restore_app_backup($json$ PASTE THE WHOLE FILE CONTENT HERE $json$::jsonb);
 ```
 
-**Warning**: This will DELETE all current data and replace it with the backup!
+This **replaces** all records, clients and settings with the file's contents
+(safety snapshot first). It returns the number of rows restored per table. The
+file works whether it was downloaded before or after the columns migration. Profiles
+and photos are not in the file; photos stay in Storage and their links keep working.
 
-### 3. Restore only specific tables
+For a brand-new project: run `supabase/schema.sql` and the backups migration,
+create the Owner account by signing up, then run the command above.
+
+## Undoing the columns migration
 
 ```sql
--- Restore only entries
-select backups.restore_backup(123, 'entries');
-
--- Restore only clients
-select backups.restore_backup(123, 'clients');
-
--- Restore only settings
-select backups.restore_backup(123, 'settings');
+-- paste and run supabase/rollback/20261205000000_columns_down.sql
 ```
 
----
+It writes the current contents of the new tables (including anything added,
+changed or deleted since the migration) back into the old JSON tables, moves them
+back to `public`, re-enables realtime on them, and drops the new tables. Then
+redeploy the **previous** site version (the one with `om-backend.js`). Snapshots
+pause until you apply the migrations again. Take an Owner download first.
 
-## Restore from Supabase Project Backup
+Note: the rollback keeps the new rule that Accounts may edit the payment schedule
+and the old rule that the Owner may edit or delete log rows.
 
-If your project was deleted or you need to roll back:
+## The project is paused
 
-### Free Tier
-No automatic backups - use your JSON backups or server-side backups from above.
+Free projects pause after about 7 days without activity (for example if the
+keep-alive workflow was disabled). Data is kept. Open the Supabase dashboard,
+choose the project and click **Restore project**; it takes a few minutes. Then
+re-enable the workflow: GitHub -> Actions -> "Supabase keep-alive" -> Enable,
+and click **Run workflow** once to check it goes green.
 
-### Pro/Paid Tier with Point-in-Time Recovery
+## Checking the keep-alive
 
-1. Go to Supabase Dashboard → Database → Backups
-2. Select the restore point (time or backup)
-3. Click **Restore**
-4. Choose to restore to a new project or in-place
-
----
-
-## Emergency Recovery: Supabase Project Paused or Deleted
-
-### If Paused (Free Tier)
-1. Go to Supabase Dashboard
-2. Find your project (shows as "Paused")
-3. Click **Restore**
-4. Wait 2-3 minutes for database to wake up
-5. Refresh the app
-
-### If Deleted
-1. If you have a JSON backup: Create a new Supabase project and run the restore script above
-2. If you have server-side backups: They're gone (backups are in the same database)
-3. If you have neither: Data cannot be recovered
-
-**Prevention**: Always keep at least one recent JSON backup file downloaded locally or in cloud storage.
-
----
-
-## Restore from Excel/CSV Import
-
-If you only have CSV exports from the Reports tab, you can rebuild:
-
-### Sites
-1. Create a CSV with headers: `Name, Size, Share %, Monthly cost, Monthly rate, Client, Address`
-2. Go to **Inventory** tab → **Import sites from Excel or CSV**
-3. Upload the file
-
-### Clients
-1. Create a CSV with headers: `Legal name, Primary contact name, Mobile / WhatsApp, Email, NTN, Sales tax registration (STRN / SNTN), Registered address, City, Payment terms (days after month-end), Credit limit (PKR), PO required before posting, Client type, Status`
-2. Go to **Clients** tab
-3. Add each client manually (no bulk import for clients yet)
-
-### Receivables
-1. Create aging report CSV (or Excel) with standard format
-2. Go to **Receivables** tab → **Import aging sheet**
-3. Upload the file
-
-**Note**: CSV exports don't include bookings, holds, quotes, expenses, or proof photos. For complete backup, use JSON exports.
-
----
-
-## Best Practices
-
-1. **Weekly JSON Backup**: Owner should download a JSON backup every week from Reports tab
-2. **Store Offsite**: Keep backups in Google Drive, Dropbox, or similar (not on the same server)
-3. **Test Restores**: Periodically create a test Supabase project and practice restoring from your backups
-4. **Multiple Copies**: Keep at least 3 recent backups (3 weeks worth)
-5. **Before Major Changes**: Always download a backup before:
-   - Running database migrations
-   - Bulk deleting records
-   - Changing Supabase settings
-   - Upgrading Supabase plan
-
----
-
-## Troubleshooting
-
-### "Cannot read property of null" errors after restore
-- Clear browser cache and reload
-- Sign out and sign back in
-- Check that all three tables (entries, clients, settings) were restored
-
-### "RLS policy violation" errors after restore
-- Make sure you're signed in as Owner
-- Check that your user still exists in `auth.users`
-- Run: `select * from public.profiles where email = 'your@email.com'`
-
-### Backup file is too large to paste into SQL Editor
-- Use a text editor to split into smaller files
-- Restore entries, clients, and settings separately
-- Or increase the SQL Editor limit in Supabase Dashboard → SQL Editor → Settings
-
-### "Backup not found" error
-- Server-side backups are auto-deleted after 8 weeks
-- If backup was deleted, use a JSON backup instead
-
----
-
-## Support
-
-For help with restore procedures:
-1. Check this document first
-2. Review the backup file to ensure it's valid JSON
-3. Test restore on a fresh Supabase project before touching production
-4. Post in GitHub Issues if you encounter problems not covered here
+GitHub -> Actions -> "Supabase keep-alive". Each run prints the reply, e.g.
+`{"ok": true, "snapshot_taken": false, "last_snapshot": "..."}`. A red run means
+the project did not answer (paused or misconfigured); GitHub emails the repository
+owner about failed runs.
