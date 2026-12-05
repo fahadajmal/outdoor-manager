@@ -72,8 +72,99 @@ Photos go to the public `photos` bucket in Supabase Storage (10 MB limit per fil
 `npx serve .` or `python3 -m http.server 8080` in this folder, then open <http://localhost:8080>.
 (Add that address to the Supabase Redirect URLs.)
 
+## Backups and Data Protection
+
+Your business data is critical. This app provides multiple backup strategies:
+
+### 1. Client-Side Download (Available Now)
+
+**Owner** can download a full backup anytime from the **Reports** tab:
+
+* Click **Export all data (backup)** to download `outdoor-manager-backup-YYYY-MM-DD.json`
+* Contains all entries, clients, and settings in one JSON file
+* Keeps in a safe place (cloud storage, offline drive)
+* No business data is ever committed to this public GitHub repo
+
+**To restore from a backup**:
+1. Go to Supabase Dashboard → SQL Editor
+2. Run the restore script (see `RESTORE.md` for details)
+3. Or contact the Owner to upload via the app
+
+**Excel Export**: Also available on Reports tab - downloads separate CSV files for P&L, invoices, receivables, etc. for analysis in Excel.
+
+### 2. Server-Side Automatic Backups (Recommended)
+
+A weekly automatic backup system is available using PostgreSQL's native features:
+
+**To set up**:
+1. Run the migration: `supabase/migrations/20261205000001_backups.sql`
+2. For **Supabase free tier**: Manual only - Owner triggers backup from Reports tab (future)
+3. For **Supabase Pro/paid tier**: Uncomment the `pg_cron` section at end of migration file
+4. Automatic weekly backups will run every Sunday at 2 AM UTC
+5. Keeps last 8 weeks of backups (older backups are auto-deleted)
+
+**Manual backup** (via SQL Editor):
+```sql
+select backups.create_backup(auth.uid(), 'Manual backup before migration');
+```
+
+**List backups**:
+```sql
+select * from backups.list_backups();
+```
+
+**Restore a backup** (use backup_id from list):
+```sql
+select backups.restore_backup(123);  -- Replace 123 with actual backup_id
+```
+
+**Storage location**: All backups are stored in a private `backups` schema within your Supabase database, NOT exposed via the API. Only the Owner role can list or restore backups.
+
+### 3. Keep Supabase Project Alive
+
+**Problem**: Free-tier Supabase projects auto-pause after ~7 days of inactivity. When paused, the app won't load until you restore it via the Supabase Dashboard.
+
+**Solution**: This repo includes a GitHub Actions workflow that pings your project every 5 days:
+
+* File: `.github/workflows/supabase-keepalive.yml`
+* Runs automatically (no setup needed)
+* Makes a lightweight anonymous request every 5 days
+* Counts as activity → prevents auto-pause
+* **Important**: GitHub disables scheduled workflows after 60 days of repository inactivity
+
+**Mitigation if repo goes inactive**:
+- Make a commit or push to the repo every 2 months
+- Or manually run the workflow from the GitHub Actions tab
+- Or manually open the Supabase Dashboard once a month
+
+**To manually trigger the workflow**: Go to your GitHub repo → Actions → "Supabase Keep-Alive" → Run workflow
+
+### 4. Supabase Point-in-Time Recovery (Paid Plans Only)
+
+If you're on Supabase Pro or higher, enable Point-in-Time Recovery in your project settings for continuous backups.
+
+---
+
+## Role Permissions
+
+See `PERMISSIONS.md` for the complete permission matrix. Summary:
+
+| Role | Can Access |
+|------|------------|
+| **Owner** | Everything, including **Users** tab to manage roles |
+| **Sales** | Inventory, rate card, planner, clients, bookings, pipeline, insights |
+| **Field** | Dashboard and field proof (photos) |
+| **Accounts** | Expenses, invoices, receivables, financials, cash, reports |
+| **Pending** | Nothing (waiting for Owner to assign a role) |
+
+**Security**: Roles are enforced at the database level via Row Level Security (RLS), not just by hiding tabs. Even if someone bypasses the UI, the database will reject unauthorized operations.
+
+**Permission Details**: See `PERMISSIONS.md` for which role can create/modify/delete each record type.
+
+---
+
 ## Notes
 
-* Free-tier Supabase projects pause after a week without activity; open the dashboard and click *Restore* if the app stops loading.
-* Supabase's built-in email sender is rate-limited (a few emails per hour). If sign-ups or resets stop sending, set up your own SMTP under Authentication -> Emails -> SMTP Settings.
-* `config.js` ships with the site and is public. If you ever see a `service_role` key in it, remove it and rotate that key.
+* **Supabase free-tier pause**: Prevented by the GitHub Actions keep-alive workflow (runs every 5 days). If the app stops loading, restore the project via Supabase Dashboard, then check that GitHub Actions is still active.
+* **Email rate limits**: Supabase's built-in email sender is rate-limited (a few emails per hour). If sign-ups or resets stop sending, set up your own SMTP under Authentication → Emails → SMTP Settings.
+* **Service role key**: `config.js` ships with the site and is public. If you ever see a `service_role` key in it, remove it immediately and rotate that key in Supabase Dashboard → Project Settings → API.
