@@ -1,0 +1,81 @@
+# Backups and restoring
+
+There are three layers. Use the newest one that has what you need.
+
+| Layer | Where | How often | Survives losing the project? |
+|---|---|---|---|
+| Owner download (`outdoor-manager-backup-YYYY-MM-DD.json`) | Your computer / Drive | When you click it (do it weekly) | **Yes** |
+| In-database snapshots (`backups.snapshots`) | Same Supabase database, not reachable from the app or API | Every 6-7 days via the keep-alive, newest 8 kept | No |
+| Legacy JSON tables (`legacy.*`) | Same database | Frozen at the moment of the columns migration | No |
+
+The free plan has no Supabase-managed backups you can restore yourself, so the
+Owner download is the only off-site copy. All commands below are run in
+**Supabase -> SQL Editor** (which runs as the database owner; none of these
+functions can be called from the app or with the public key).
+
+## Taking a backup
+
+* App: **Reports -> Export all data (backup)** (Owner or Accounts).
+* Snapshot now: `select backups.take_snapshot('before big import');`
+* See snapshots:
+  ```sql
+  select id, taken_at, reason, counts from backups.snapshots order by id desc;
+  ```
+
+## Restoring from a snapshot
+
+```sql
+-- everything (every record table, clients, settings; profile names/roles)
+select backups.restore_snapshot(42);
+-- only some tables
+select backups.restore_snapshot(42, array['bookings','holds']);
+```
+
+A safety snapshot (`reason = 'before restore'`) is taken first, so a restore can
+itself be undone by restoring that snapshot. Sign-in accounts are never deleted;
+profiles only get their name and role put back. Open apps pick up the change
+after a reload.
+
+## Restoring from the Owner download file
+
+```sql
+select backups.restore_app_backup($json$ PASTE THE WHOLE FILE CONTENT HERE $json$::jsonb);
+```
+
+This **replaces** all records, clients and settings with the file's contents
+(safety snapshot first). It returns the number of rows restored per table. The
+file works whether it was downloaded before or after the columns migration. Profiles
+and photos are not in the file; photos stay in Storage and their links keep working.
+
+For a brand-new project: run `supabase/schema.sql` and the backups migration,
+create the Owner account by signing up, then run the command above.
+
+## Undoing the columns migration
+
+```sql
+-- paste and run supabase/rollback/20261205000000_columns_down.sql
+```
+
+It writes the current contents of the new tables (including anything added,
+changed or deleted since the migration) back into the old JSON tables, moves them
+back to `public`, re-enables realtime on them, and drops the new tables. Then
+redeploy the **previous** site version (the one with `om-backend.js`). Snapshots
+pause until you apply the migrations again. Take an Owner download first.
+
+Note: the rollback keeps the new rule that Accounts may edit the payment schedule
+and the old rule that the Owner may edit or delete log rows.
+
+## The project is paused
+
+Free projects pause after about 7 days without activity (for example if the
+keep-alive workflow was disabled). Data is kept. Open the Supabase dashboard,
+choose the project and click **Restore project**; it takes a few minutes. Then
+re-enable the workflow: GitHub -> Actions -> "Supabase keep-alive" -> Enable,
+and click **Run workflow** once to check it goes green.
+
+## Checking the keep-alive
+
+GitHub -> Actions -> "Supabase keep-alive". Each run prints the reply, e.g.
+`{"ok": true, "snapshot_taken": false, "last_snapshot": "..."}`. A red run means
+the project did not answer (paused or misconfigured); GitHub emails the repository
+owner about failed runs.

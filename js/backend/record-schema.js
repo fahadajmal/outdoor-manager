@@ -1,0 +1,350 @@
+/**
+ * Outdoor Manager - how app records map onto typed database columns.
+ *
+ * The app keeps its records as small objects with short keys (for example a
+ * booking is { t: 'b', s: siteId, cl: 'Client', m: 0, n: 3, a: 50000 }).
+ * In the database each record type has its own table with readable, typed
+ * columns. This file is the single source of truth for that mapping:
+ *   - js/backend/cloud-store.js uses it to convert rows <-> app records
+ *   - tools/generate-sql.mjs uses it to generate the SQL in supabase/
+ *
+ * Any key the app sends that is not listed here, or a value that does not fit
+ * its column type (for example a date typed as free text), is kept as-is in
+ * the row's `extra` jsonb column, so nothing is ever silently dropped.
+ *
+ * Pure module: no browser or Supabase dependencies.
+ */
+
+/** Column kinds and the Postgres type each one becomes. */
+export const PG_TYPES = {
+  text: "text",
+  numeric: "numeric",
+  integer: "integer",
+  boolean: "boolean",
+  date: "date",
+  timestamptz: "timestamptz",
+  uuid: "uuid",
+  textArray: "text[]",
+  object: "jsonb",
+};
+
+/** Entry record types ("t" in the app) -> table + [appKey, column, kind]. */
+export const ENTRY_TYPES = {
+  s: {
+    table: "sites",
+    label: "site",
+    fields: [
+      ["n", "name", "text"],
+      ["code", "site_code", "text"],
+      ["vendor", "vendor", "text"],
+      ["vcode", "vendor_site_code", "text"],
+      ["own", "ownership", "text"],
+      ["city", "city", "text"],
+      ["area", "area", "text"],
+      ["cat", "media_category", "text"],
+      ["faces", "faces", "integer"],
+      ["sz", "size_label", "text"],
+      ["sh", "company_share", "numeric"],
+      ["mc", "monthly_cost", "numeric"],
+      ["rate", "list_rate", "numeric"],
+      ["min", "min_rate", "numeric"],
+      ["cl", "main_client", "text"],
+      ["adr", "address", "text"],
+      ["lat", "latitude", "numeric"],
+      ["lng", "longitude", "numeric"],
+      ["imp", "daily_impressions", "numeric"],
+      ["src", "traffic_source", "text"],
+      ["perm", "permit_expiry", "date"],
+    ],
+  },
+  b: {
+    table: "bookings",
+    label: "booking",
+    fields: [
+      ["s", "site_id", "text"],
+      ["cl", "client_name", "text"],
+      ["m", "start_month_index", "integer"],
+      ["n", "months", "integer"],
+      ["a", "monthly_amount", "numeric"],
+    ],
+  },
+  h: {
+    table: "holds",
+    label: "hold",
+    fields: [
+      ["s", "site_id", "text"],
+      ["cl", "client_name", "text"],
+      ["m", "start_month_index", "integer"],
+      ["n", "months", "integer"],
+      ["exp", "expires_on", "date"],
+    ],
+  },
+  q: {
+    table: "quotes",
+    label: "quote",
+    fields: [
+      ["cl", "client_name", "text"],
+      ["ss", "site_ids", "textArray"],
+      ["m", "start_month_index", "integer"],
+      ["n", "months", "integer"],
+      ["d", "discount_pct", "numeric"],
+      ["price", "total_price", "numeric"],
+      ["st", "status", "text"],
+      ["dt", "quoted_on", "date"],
+      ["why", "lost_reason", "text"],
+    ],
+  },
+  y: {
+    table: "payments",
+    label: "payment",
+    fields: [
+      ["s", "site_id", "text"],
+      ["cat", "category", "text"],
+      ["due", "due_on", "date"],
+      ["a", "amount", "numeric"],
+      ["paid", "is_paid", "boolean"],
+    ],
+  },
+  x: {
+    table: "expenses",
+    label: "expense",
+    fields: [
+      ["s", "site_id", "text"],
+      ["m", "month_index", "integer"],
+      ["cat", "category", "text"],
+      ["a", "amount", "numeric"],
+    ],
+  },
+  r: {
+    table: "receivables",
+    label: "receivable",
+    fields: [
+      ["party", "party", "text"],
+      ["brand", "brand", "text"],
+      ["desc", "description", "text"],
+      ["inv", "invoice_no", "text"],
+      ["end", "display_end", "date"],
+      ["amt", "amount", "numeric"],
+      ["gst", "gst_basis", "text"],
+      ["status", "status", "text"],
+      ["rec", "received", "numeric"],
+    ],
+  },
+  i: {
+    table: "invoice_payments",
+    label: "invoice payment",
+    fields: [
+      ["k", "invoice_key", "text"],
+      ["d", "paid_on", "date"],
+    ],
+  },
+  p: {
+    table: "field_proofs",
+    label: "field proof",
+    fields: [
+      ["s", "site_id", "text"],
+      ["d", "proof_date", "date"],
+      ["sh", "shift", "text"],
+      ["note", "note", "text"],
+      ["img", "photo_url", "text"],
+    ],
+  },
+  l: {
+    table: "activity_log",
+    label: "activity log entry",
+    fields: [
+      ["who", "actor_name", "text"],
+      ["uid", "actor_id", "uuid"],
+      ["what", "action", "text"],
+      ["at", "logged_at", "timestamptz"],
+    ],
+  },
+};
+
+/** Clients: one row per client, id = slug of the name. */
+export const CLIENT_SCHEMA = {
+  table: "clients",
+  fields: [
+    ["name", "name", "text"],
+    ["contact", "contact", "text"],
+    ["phone", "phone", "text"],
+    ["email", "email", "text"],
+    ["ntn", "ntn", "text"],
+    ["strn", "strn", "text"],
+    ["address", "address", "text"],
+    ["city", "city", "text"],
+    ["terms", "payment_terms", "text"],
+    ["credit", "credit_limit", "text"],
+    ["po", "po_required", "text"],
+    ["type", "client_type", "text"],
+    ["status", "status", "text"],
+  ],
+};
+
+/** App settings: a single row with id 'cfg'. Per-site maps stay jsonb. */
+export const SETTINGS_SCHEMA = {
+  table: "settings",
+  fields: [
+    ["co", "company_name", "text"],
+    ["strn", "strn", "text"],
+    ["tax", "tax_pct", "numeric"],
+    ["tm", "target_margin_pct", "numeric"],
+    ["lag", "payment_lag_months", "numeric"],
+    ["arT", "overdue_after_days", "numeric"],
+    ["start", "start_month", "text"],
+    ["rates", "site_rates", "object"],
+    ["permits", "permits", "object"],
+    ["inv", "site_info", "object"],
+    ["sx", "site_overrides", "object"],
+  ],
+};
+
+export const TABLE_TO_TYPE = Object.fromEntries(Object.entries(ENTRY_TYPES).map(([t, d]) => [d.table, t]));
+export const ENTRY_TABLES = Object.values(ENTRY_TYPES).map((d) => d.table);
+
+// ------------------------------------------------------------------ value checks
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function isValidDate(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(v + "T00:00:00Z");
+  return !isNaN(d) && d.toISOString().slice(0, 10) === v;
+}
+
+/** True when `v` can be stored in a column of `kind` and read back unchanged. */
+export function fitsColumn(kind, v) {
+  switch (kind) {
+    case "text":
+      return typeof v === "string";
+    case "numeric":
+      return typeof v === "number" && Number.isFinite(v);
+    case "integer":
+      return Number.isInteger(v) && Math.abs(v) <= 2147483647;
+    case "boolean":
+      return typeof v === "boolean";
+    case "date":
+      return isValidDate(v);
+    case "timestamptz": {
+      if (typeof v !== "string") return false;
+      const d = new Date(v);
+      return !isNaN(d) && d.toISOString() === v;
+    }
+    case "uuid":
+      return typeof v === "string" && UUID_RE.test(v);
+    case "textArray":
+      return Array.isArray(v) && v.every((x) => typeof x === "string");
+    case "object":
+      return isPlainObject(v);
+    default:
+      return false;
+  }
+}
+
+/** Normalises a value read from PostgREST or a realtime payload back to app form. */
+function readColumn(kind, v) {
+  if (v === null || v === undefined) return undefined;
+  switch (kind) {
+    case "numeric":
+    case "integer":
+      return typeof v === "string" ? Number(v) : v;
+    case "boolean":
+      return typeof v === "string" ? v === "t" || v === "true" : v;
+    case "date":
+      return String(v).slice(0, 10);
+    case "timestamptz": {
+      // PostgREST: 2026-12-05T10:00:00.123+00:00, realtime may use a space.
+      let s = String(v).replace(" ", "T");
+      if (/[+-]\d{2}$/.test(s)) s += ":00";
+      const d = new Date(s);
+      return isNaN(d) ? String(v) : d.toISOString();
+    }
+    case "textArray":
+      if (typeof v === "string") {
+        // realtime can send arrays in Postgres text form: {a,b}
+        try {
+          return JSON.parse(v);
+        } catch (e) {
+          return v
+            .replace(/^\{|\}$/g, "")
+            .split(",")
+            .filter(Boolean)
+            .map((x) => x.replace(/^"|"$/g, ""));
+        }
+      }
+      return v;
+    case "object":
+      if (typeof v === "string") {
+        try {
+          return JSON.parse(v);
+        } catch (e) {
+          return v;
+        }
+      }
+      return v;
+    default:
+      return v;
+  }
+}
+
+/**
+ * App object -> database row (without id / bookkeeping columns).
+ * Every mapped column is always present (null when absent) so an update
+ * replaces the whole record, exactly like the old JSON "set" did.
+ */
+export function toRow(schema, obj, skipKeys = ["t", "id"]) {
+  const row = {},
+    extra = {},
+    mapped = new Set();
+  for (const [key, col, kind] of schema.fields) {
+    mapped.add(key);
+    const v = obj ? obj[key] : undefined;
+    if (v === undefined || v === null) row[col] = null;
+    else if (fitsColumn(kind, v)) row[col] = v;
+    else {
+      row[col] = null;
+      extra[key] = v;
+    }
+  }
+  for (const k of Object.keys(obj || {})) {
+    if (!mapped.has(k) && !skipKeys.includes(k) && obj[k] !== undefined) extra[k] = obj[k];
+  }
+  row.extra = extra;
+  return row;
+}
+
+/** Database row -> app object (keys absent when the column is null). */
+export function fromRow(schema, row) {
+  const out = {};
+  let extra = row && row.extra;
+  if (typeof extra === "string") {
+    try {
+      extra = JSON.parse(extra);
+    } catch (e) {
+      extra = {};
+    }
+  }
+  Object.assign(out, isPlainObject(extra) ? extra : {});
+  for (const [key, col, kind] of schema.fields) {
+    const v = readColumn(kind, row ? row[col] : undefined);
+    if (v !== undefined) out[key] = v;
+  }
+  return out;
+}
+
+export const entryToRow = (o) => toRow(ENTRY_TYPES[o.t], o);
+export const rowToEntry = (t, row) => ({ ...fromRow(ENTRY_TYPES[t], row), t });
+
+/**
+ * Client row id: a slug of the name ("Brand A" -> "brand-a"). Names with no
+ * Latin letters or digits (for example Urdu-only names) would all slug to "-",
+ * so those use "c-" + the hex of the name's UTF-8 bytes instead (the SQL
+ * restore in supabase/ computes exactly the same id).
+ */
+export function clientIdFor(name) {
+  const slug = String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-");
+  if (/[a-z0-9]/.test(slug)) return slug;
+  return "c-" + Array.from(new TextEncoder().encode(String(name)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
