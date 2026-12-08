@@ -8,6 +8,8 @@ import { renderView } from "./tabs.js";
 import { $, readLocal } from "../utils/dom.js";
 import { escapeHtml } from "../utils/format.js";
 import { OMB } from "../backend/index.js";
+import { icon } from "./icons.js";
+import { enhance, pageHeader, themeSwitch } from "./shell.js";
 
 export function render() {
   applyStart(state.settings.start);
@@ -15,26 +17,56 @@ export function render() {
   const role = effectiveRole(),
     al = ROLE_TABS[role] || null;
   if (al && !al.includes(state.activeTab)) state.activeTab = al[0];
+  const tabs = TABS.filter((t) =>
+    t[0] === "users"
+      ? state.mode === "cloud" && state.currentUser && state.currentUser.role === "Owner" && !al
+      : !al || al.includes(t[0]),
+  );
+  const canViewAs = state.mode === "local" || (state.currentUser && state.currentUser.role === "Owner");
+  const name = state.mode === "cloud" && state.currentUser ? state.currentUser.name : readLocal("om-name", "");
+  const email = state.currentUser ? state.currentUser.email || "" : "";
+  const realRole = state.currentUser ? state.currentUser.role : state.mode === "local" ? "Owner" : "";
+  const initials =
+    String(name || email || "?")
+      .trim()
+      .split(/[\s@._-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((x) => x[0].toUpperCase())
+      .join("") || "?";
   $("#nav").innerHTML =
-    "<b>Outdoor Manager</b>" +
-    TABS.filter((t) =>
-      t[0] === "users"
-        ? state.mode === "cloud" && state.currentUser && state.currentUser.role === "Owner" && !al
-        : !al || al.includes(t[0]),
-    )
-      .map((t) => `<button class="${t[0] === state.activeTab ? "on" : ""}" data-tab="${t[0]}">${t[1]}</button>`)
+    `<div class="brand"><span class="logo">${icon("logo")}</span><span class="brand-name">Outdoor <em>Manager</em></span><button type="button" class="icon-btn collapse" data-collapse aria-label="Collapse sidebar" title="Collapse sidebar">${icon("panel")}</button></div>` +
+    '<div class="nav-lbl">Navigation</div><div class="nav-list">' +
+    tabs
+      .map(
+        (t) =>
+          `<button class="nav-it${t[0] === state.activeTab ? " on" : ""}" data-tab="${t[0]}" title="${t[1]}"${t[0] === state.activeTab ? ' aria-current="page"' : ""}>${icon(t[0])}<span class="nl">${t[1]}</span></button>`,
+      )
       .join("") +
-    (state.mode === "local" || (state.currentUser && state.currentUser.role === "Owner")
-      ? `<select id="role" aria-label="View as" style="margin-left:auto;padding:4px;font-size:12px">${Object.keys(
-          ROLE_TABS,
-        )
+    '</div><div class="side-foot">' +
+    `<div class="me" title="${escapeHtml(email)}"><span class="av" aria-hidden="true">${escapeHtml(initials)}</span><span class="me-txt"><input id="who" value="${escapeHtml(name)}" placeholder="Your name" aria-label="Your name"><span class="me-role">${escapeHtml(realRole)}</span></span></div>` +
+    (canViewAs
+      ? `<label class="viewas"><span>View as</span><select id="role" aria-label="View as">${Object.keys(ROLE_TABS)
           .map((r) => `<option${r === role ? " selected" : ""}>${r}</option>`)
-          .join("")}</select>`
-      : `<span style="margin-left:auto;color:#d8efe6;font-size:12px;align-self:center">${escapeHtml(state.currentUser ? state.currentUser.role : "")}</span>`) +
-    `<input id="who" value="${escapeHtml(state.mode === "cloud" && state.currentUser ? state.currentUser.name : readLocal("om-name", ""))}" placeholder="Your name" aria-label="Your name" style="width:110px;padding:4px;font-size:12px">` +
-    (state.mode === "cloud"
-      ? `<button data-signout="1" title="${escapeHtml(state.currentUser ? state.currentUser.email : "")}">Sign out</button>`
-      : "");
+          .join("")}</select></label>`
+      : "") +
+    `<div class="foot-row">${themeSwitch()}${
+      state.mode === "cloud"
+        ? `<button type="button" class="signout" data-signout="1" title="${escapeHtml(email)}">${icon("logout", "ic sm")}<span class="nl">Sign out</span></button>`
+        : ""
+    }</div></div>`;
+  const tabLabel = (TABS.find((t) => t[0] === state.activeTab) || ["", "Outdoor Manager"])[1];
+  const conn = !state.db
+    ? '<span class="conn off"><i></i>Offline mode</span>'
+    : state.connectionStatus
+      ? '<span class="conn warn"><i></i>Reconnecting</span>'
+      : '<span class="conn ok"><i></i>Live</span>';
+  $("#top").innerHTML =
+    `<button type="button" class="icon-btn menu" data-drawer aria-label="Open menu">${icon("menu")}</button>` +
+    `<div class="crumb"><span>Outdoor Manager</span>${icon("chevron", "ic xs")}<b>${tabLabel}</b></div>` +
+    `<div class="top-r">${conn}<span class="role-pill">${icon("shield", "ic xs")}${
+      canViewAs && role !== realRole ? "Viewing as " + escapeHtml(role) : escapeHtml(role) + " access"
+    }</span><span class="top-slot" id="top-slot"></span></div>`;
   const w =
     (state.warning ? '<div class="warn">' + escapeHtml(state.warning) + "</div>" : "") +
     (state.connectionStatus ? '<div class="warn">' + escapeHtml(state.connectionStatus) + "</div>" : "") +
@@ -57,7 +89,9 @@ export function render() {
     state.profilesLoading = true;
     loadProfiles();
   }
-  $("#main").innerHTML = w + renderView(calc());
+  const main = $("#main");
+  main.innerHTML = pageHeader(state.activeTab, tabLabel) + w + renderView(calc());
+  enhance(main);
 }
 
 function localCount() {
@@ -73,7 +107,7 @@ function localBanner() {
     readLocal("om-import-dismissed", "")
   )
     return "";
-  return `<div class="warn">Data from the old browser-only version was found in this browser (${(state.localData.E || []).length} records, ${Object.keys(state.localData.CL || {}).length} clients). <button class="btn" data-implocal="1" style="padding:4px 10px">Import into the shared database</button> <button class="lk" data-impskip="1">Dismiss</button></div>`;
+  return `<div class="warn">Data from the old browser-only version was found in this browser (${(state.localData.E || []).length} records, ${Object.keys(state.localData.CL || {}).length} clients). <button class="btn sm" data-implocal="1">Import into the shared database</button> <button class="lk" data-impskip="1">Dismiss</button></div>`;
 }
 
 async function loadProfiles() {
