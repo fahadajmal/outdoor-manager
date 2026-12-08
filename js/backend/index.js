@@ -106,8 +106,10 @@ async function boot() {
   OMB.caps = {};
   for (const [table, cols] of Object.entries(taggedColumns("features"))) {
     const r = await sb.from(table).select(cols.join(",")).limit(1);
-    OMB.caps[table] = !r.error;
-    if (r.error) dropTaggedFields("features", table);
+    // only "column does not exist" means the upgrade is missing; other errors surface later as usual
+    const missing = !!r.error && (r.error.code === "42703" || /does not exist/i.test(r.error.message || ""));
+    OMB.caps[table] = !missing;
+    if (missing) dropTaggedFields("features", table);
   }
   store = createCloudStore(sb, { report, status });
   OMB.db = store.db;
