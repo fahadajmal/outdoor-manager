@@ -18,7 +18,7 @@ sign-in, roles, realtime updates and site photos.
 | `vendor/` | Local copies of supabase-js 2.120.0 and SheetJS (xlsx) 0.18.5 - no CDN |
 | `supabase/schema.sql` | Complete database for a **new** project (safe to re-run) |
 | `supabase/migrations/` | Upgrades for the existing project, applied in file-name order |
-| `supabase/rollback/` | Undo script for the columns migration |
+| `supabase/rollback/` | Undo scripts for the columns and features migrations |
 | `tools/generate-sql.mjs` | Regenerates every SQL file from `js/backend/record-schema.js` |
 | `netlify.toml` | Publish folder, security headers (CSP, HSTS...), cache rules |
 | `.github/workflows/supabase-keepalive.yml` | Twice-weekly ping that keeps the free project awake and drives snapshots |
@@ -36,6 +36,12 @@ sign-in, roles, realtime updates and site photos.
 | `data/importers.js` | Excel/CSV import and export, the Owner backup download, local-data import |
 | `ui/render.js`, `ui/tabs.js`, `ui/sections.js`, `ui/widgets.js` | Rendering: shell + nav, one function per tab, shared sections, form widgets |
 | `ui/events.js` | Click/change handlers (event delegation) |
+| `core/availability.js` | Day / week / month availability, today's site status, site photos and bookings |
+| `data/basket.js` | Booking basket (site ids in `localStorage`, one list per signed-in user) |
+| `ui/inventory.js` | Inventory photo grid, table filters, weekly availability calendar, quick book/hold, basket, site page |
+| `ui/proof-tracker.js` | Daily day / night proof tracker on the Field proof tab |
+| `ui/map.js` | Map view (self-hosted Leaflet in `vendor/leaflet`, OpenStreetMap tiles) |
+| `ui/feature-events.js` | Clicks and inputs for the five features above |
 | `backend/index.js` | `OMB`: boot, auth, profiles/roles, photo + download helpers |
 | `backend/auth-screens.js` | Sign-in / sign-up / reset / "waiting for approval" screens |
 | `backend/cloud-store.js` | Typed tables <-> app records, realtime, catch-up after a drop, local import |
@@ -63,7 +69,7 @@ To add or change a field: edit `js/backend/record-schema.js`, run
 ## Setting up a brand-new project
 
 1. Create a free project at <https://supabase.com>.
-2. **SQL Editor**: run `supabase/schema.sql`, then `supabase/migrations/20261205000001_backups.sql`, then `supabase/migrations/20261205000002_monthly_backups.sql`.
+2. **SQL Editor**: run `supabase/schema.sql`, then `supabase/migrations/20261205000001_backups.sql`, then `supabase/migrations/20261205000002_monthly_backups.sql`, then `supabase/migrations/20261208000000_features.sql`.
    (You do **not** need `20261205000000_columns.sql` on a new project; it does nothing there.)
 3. **Project Settings -> API**: put the Project URL and the *publishable* key in `config.js`.
    Both are public by design (see "Keys" below). Never put the secret / `service_role` key anywhere in this repo.
@@ -88,6 +94,33 @@ The live project still has the first version (all records as JSON in one
    step 2 has run (its `entries` table is gone from the API).
 
 Undo: `supabase/rollback/20261205000000_columns_down.sql` (see RESTORE.md).
+
+### Features upgrade (map, proof review, site status)
+
+`supabase/migrations/20261208000000_features.sql` adds, all nullable:
+
+* `sites.site_status` (`active` / `maintenance`) and a range check on `latitude` / `longitude`
+  (those two columns already exist; it adds them only if missing);
+* `field_proofs.status` (`pending` / `verified` / `issue`, empty = pending), `verified_by`,
+  `verified_at`, `review_note`, `uploader_name`, `uploaded_at`, plus an index on site + date;
+* a trigger that stamps uploader name and upload time on the server, lets **only the Owner**
+  verify or flag a proof, and puts a proof back to pending when its photo is replaced.
+
+It is one transaction, safe to run twice, and does not change any existing value.
+Order: run it in the SQL Editor, **then** merge and deploy the site. The current site keeps
+working before and after (it does not use the new columns). The new site also works
+**before** the migration: it checks which columns exist when it starts, hides maintenance
+status and proof verification until they do, and keeps uploader / time in `extra`, which the
+migration then moves into the new columns.
+
+Undo: `supabase/rollback/20261208000000_features_down.sql` (copies the values back into
+`extra`, then drops the new columns; keeps latitude / longitude).
+
+Map tiles come from OpenStreetMap (`tile.openstreetmap.org`, allowed in the CSP `img-src`
+only), with the required attribution. That service is free for light use under the
+[tile usage policy](https://operations.osmfoundation.org/policies/tiles/); if the team grows
+into heavy use, switch `TILE_URL` in `js/ui/map.js` to a provider with a free plan and add its
+host to `img-src`.
 
 ## Keys
 

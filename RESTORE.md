@@ -80,3 +80,10 @@ GitHub -> Actions -> "Supabase keep-alive". Each run prints the reply, e.g.
 `{"ok": true, "snapshot_taken": false, "last_snapshot": "..."}`. A red run means
 the project did not answer (paused or misconfigured); GitHub emails the repository
 owner about failed runs.
+
+## Undo the features migration (map, proof review, site status)
+
+Run `supabase/rollback/20261208000000_features_down.sql` in the SQL Editor. It copies
+`site_status` and the proof review values (status, verifier, review note, uploader, upload
+time) back into each row's `extra`, then drops those columns, the trigger and the index.
+Latitude / longitude stay. Running the migration again later moves the values back.

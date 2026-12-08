@@ -2,7 +2,11 @@
 import { ROLE_TABS, TABS } from "../config/constants.js";
 import { calc } from "../core/calculations.js";
 import { applyStart, today } from "../core/calendar.js";
-import { effectiveRole } from "../core/roles.js";
+import { effectiveRole, roleCan } from "../core/roles.js";
+import { basket } from "../data/basket.js";
+import { mountMap } from "./map.js";
+import { scrollStrip } from "./proof-tracker.js";
+import { savePick } from "./feature-events.js";
 import { state } from "../state.js";
 import { renderView } from "./tabs.js";
 import { $, readLocal } from "../utils/dom.js";
@@ -64,7 +68,11 @@ export function render() {
   $("#top").innerHTML =
     `<button type="button" class="icon-btn menu" data-drawer aria-label="Open menu">${icon("menu")}</button>` +
     `<div class="crumb"><span>Outdoor Manager</span>${icon("chevron", "ic xs")}<b>${tabLabel}</b></div>` +
-    `<div class="top-r">${conn}<span class="role-pill">${icon("shield", "ic xs")}${
+    `<div class="top-r">${conn}${
+      roleCan("b")
+        ? `<button type="button" class="bsk-top${state.basketOpen ? " on" : ""}" data-ombopen="1" aria-label="Booking basket, ${basket().length} sites" title="Booking basket">${icon("basket", "ic sm")}<span class="nl">Basket</span><b class="cnt" id="om-bcount">${basket().length}</b></button>`
+        : ""
+    }<span class="role-pill">${icon("shield", "ic xs")}${
       canViewAs && role !== realRole ? "Viewing as " + escapeHtml(role) : escapeHtml(role) + " access"
     }</span><span class="top-slot" id="top-slot"></span></div>`;
   const w =
@@ -92,6 +100,8 @@ export function render() {
   const main = $("#main");
   main.innerHTML = pageHeader(state.activeTab, tabLabel) + w + renderView(calc());
   enhance(main);
+  if (state.activeTab === "map") mountMap(render, savePick);
+  if (state.activeTab === "proof") scrollStrip();
 }
 
 function localCount() {

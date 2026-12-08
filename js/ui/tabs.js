@@ -26,6 +26,11 @@ import {
 import { chartSvg, holdCell, monthOptions, siteOptions } from "./widgets.js";
 import { escapeHtml, formatDate, formatMillions, formatNumber, signClass, sum } from "../utils/format.js";
 import { OMB } from "../backend/index.js";
+import { STATUS_BADGE, STATUS_LABEL, siteStatus } from "../core/availability.js";
+import { basketButton, basketView, calendarView, canBook, filterBar, gridView, quickPanel, siteDetailView, siteMatches } from "./inventory.js";
+import { proofTrackerView } from "./proof-tracker.js";
+import { renderMapTab } from "./map.js";
+import { icon } from "./icons.js";
 
 function renderUsersTab(k) {
   const rows = (state.profiles || [])
@@ -34,7 +39,7 @@ function renderUsersTab(k) {
         `<tr><td>${escapeHtml(u.name || "")}</td><td>${escapeHtml(u.email || "")}</td><td><select data-urole="${u.id}"${state.currentUser && u.id === state.currentUser.id ? ' title="That is you"' : ""}>${["Pending", ...OMB.ROLES].map((r) => `<option${r === u.role ? " selected" : ""}>${r}</option>`).join("")}</select></td></tr>`,
     )
     .join("");
-  return `<section><h2>Users</h2><p class="note">New accounts start as <b>Pending</b> and see nothing until you give them a role. Owner: everything. Sales: inventory, rates, planner, clients, bookings, pipeline. Field: dashboard and field proof. Accounts: expenses, invoices, receivables, financials, cash, reports.</p>${state.profiles === null ? '<p class="note">Loading...</p>' : `<div class="sc"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>${rows}</tbody></table></div>`}<div class="f" style="margin-top:8px"><button class="btn" data-urefresh="1">Refresh</button></div></section>`;
+  return `<section><h2>Users</h2><p class="note">New accounts start as <b>Pending</b> and see nothing until you give them a role. Owner: everything. Sales: inventory, map, rates, planner, clients, bookings, pipeline. Field: dashboard, field proof and the map (read only). Accounts: expenses, invoices, receivables, financials, cash, reports.</p>${state.profiles === null ? '<p class="note">Loading...</p>' : `<div class="sc"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>${rows}</tbody></table></div>`}<div class="f" style="margin-top:8px"><button class="btn" data-urefresh="1">Refresh</button></div></section>`;
 }
 
 function renderDashboardTab(k) {
@@ -61,42 +66,29 @@ function renderDashboardTab(k) {
 }
 
 function renderInventoryTab(k) {
-  const fk = (r) =>
-      (!state.inventoryFilter.c || r.s.city === state.inventoryFilter.c) &&
-      (!state.inventoryFilter.v || r.s.ven === state.inventoryFilter.v) &&
-      (!state.inventoryFilter.k || r.s.cat === state.inventoryFilter.k),
-    dst = (key) => [...new Set(state.sites.map((x) => x[key]).filter(Boolean))].sort(),
-    opt = (key, cur) =>
-      '<option value="">All</option>' +
-      dst(key)
-        .map((x) => `<option${x === cur ? " selected" : ""}>${escapeHtml(x)}</option>`)
-        .join("");
+  if (state.siteDetail && state.sites.some((x) => x.id === state.siteDetail)) return basketView() + siteDetailView(k);
+  state.siteDetail = null;
   const e0 = state.editingSite && k.rows.find((r) => r.s.id === state.editingSite),
     hid = builtInSites.filter((x) => (state.settings.sx[x.id] || {}).del);
   state.selectedSites = state.selectedSites.filter((id) => state.sites.some((x) => x.id === id));
-  const fq = (r) =>
-    !state.search.sites ||
-    (r.s.n + " " + r.s.cl + " " + (siteInfo(r.s.id).adr || ""))
-      .toLowerCase()
-      .includes(state.search.sites.toLowerCase());
-  state.visibleSites = k.rows
-    .filter(fk)
-    .filter(fq)
-    .map((r) => r.s.id);
-  const tb = k.rows
-    .filter(fk)
-    .filter(fq)
+  const rows = k.rows.filter((r) => siteMatches(r.s));
+  state.visibleSites = rows.map((r) => r.s.id);
+  const tb = rows
     .map((r) => {
       const i = siteInfo(r.s.id);
-      return `<tr><td><input type="checkbox" data-sel="${r.s.id}"${state.selectedSites.includes(r.s.id) ? " checked" : ""} aria-label="Select ${escapeHtml(r.s.n)}"></td><td>${escapeHtml(r.s.n)}<br><span class="note">${escapeHtml(r.s.sz)}, ${escapeHtml(r.s.cl)}${[r.s.cat, r.s.city, r.s.area, r.s.ven].filter(Boolean).length ? " | " + [r.s.cat, r.s.city, r.s.area, r.s.ven].filter(Boolean).map(escapeHtml).join(" | ") : ""}</span></td><td>${r.s.sh < 1 ? (r.s.sh * 100).toFixed(1) + "%" : "Own"}</td><td><input type="number" min="0" step="1000" value="${r.rate}" data-rate="${r.s.id}" style="width:110px" aria-label="Monthly rate ${escapeHtml(r.s.n)}"></td><td><input type="date" value="${(state.settings.permits[r.s.id] || {}).exp || r.s.perm || ""}" data-pe="${r.s.id}" aria-label="Permit expiry ${escapeHtml(r.s.n)}"></td><td><input data-iv="${r.s.id}" data-f="adr" value="${escapeHtml(i.adr || "")}" placeholder="Address" style="width:170px" aria-label="Address ${escapeHtml(r.s.n)}"> <a class="lk" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(i.adr || r.s.n + " Karachi")}">Map</a></td><td><input type="number" min="0" data-iv="${r.s.id}" data-f="imp" value="${i.imp || ""}" placeholder="per day" style="width:90px" aria-label="Daily impressions ${escapeHtml(r.s.n)}"><br><select data-iv="${r.s.id}" data-f="src" aria-label="Impressions source">${["Estimate", "Counted", "Vendor data"].map((o) => `<option${(i.src || "Estimate") === o ? " selected" : ""}>${o}</option>`).join("")}</select></td><td>${formatNumber(r.cost / 9)}</td><td><button class="lk" data-se="${r.s.id}">Edit</button><button class="x" data-sd="${r.s.id}" aria-label="Delete site">✕</button></td></tr>`;
+      return `<tr><td><input type="checkbox" data-sel="${r.s.id}"${state.selectedSites.includes(r.s.id) ? " checked" : ""} aria-label="Select ${escapeHtml(r.s.n)}"></td><td><button type="button" class="site-lk" data-omsite="${escapeHtml(r.s.id)}">${r.s.code ? `<code class="tag">${escapeHtml(r.s.code)}</code>` : ""}<span><b>${escapeHtml(r.s.n)}</b><small class="note">${escapeHtml(r.s.sz)}, ${escapeHtml(r.s.cl)}${[r.s.cat, r.s.city, r.s.area, r.s.ven].filter(Boolean).length ? " | " + [r.s.cat, r.s.city, r.s.area, r.s.ven].filter(Boolean).map(escapeHtml).join(" | ") : ""}</small></span></button></td><td><span class="badge ${STATUS_BADGE[siteStatus(r.s)]}">${STATUS_LABEL[siteStatus(r.s)]}</span></td><td>${r.s.sh < 1 ? (r.s.sh * 100).toFixed(1) + "%" : "Own"}</td><td><input type="number" min="0" step="1000" value="${r.rate}" data-rate="${r.s.id}" style="width:110px" aria-label="Monthly rate ${escapeHtml(r.s.n)}"></td><td><input type="date" value="${(state.settings.permits[r.s.id] || {}).exp || r.s.perm || ""}" data-pe="${r.s.id}" aria-label="Permit expiry ${escapeHtml(r.s.n)}"></td><td><input data-iv="${r.s.id}" data-f="adr" value="${escapeHtml(i.adr || "")}" placeholder="Address" style="width:170px" aria-label="Address ${escapeHtml(r.s.n)}"> <a class="lk" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(i.adr || r.s.n + " Karachi")}">Map</a></td><td><input type="number" min="0" data-iv="${r.s.id}" data-f="imp" value="${i.imp || ""}" placeholder="per day" style="width:90px" aria-label="Daily impressions ${escapeHtml(r.s.n)}"><br><select data-iv="${r.s.id}" data-f="src" aria-label="Impressions source">${["Estimate", "Counted", "Vendor data"].map((o) => `<option${(i.src || "Estimate") === o ? " selected" : ""}>${o}</option>`).join("")}</select></td><td>${formatNumber(r.cost / 9)}</td><td class="acts">${basketButton(r.s.id, "icon-btn bsk")}<button class="lk" data-se="${r.s.id}">Edit</button><button class="x" data-sd="${r.s.id}" aria-label="Delete site">✕</button></td></tr>`;
     })
     .join("");
-  const form = `<section><h2>${state.editingSite ? "Edit site" : "Add a site"}</h2><div class="f"><label>Name<input id="sn" value="${escapeHtml(e0 ? e0.s.n : "")}"></label><label>Size<input id="sz" placeholder="40 x 15 ft" value="${escapeHtml(e0 ? e0.s.sz : "")}" style="width:110px"></label><label>Company share %<input id="ssh" type="number" min="1" max="100" value="${e0 ? +(e0.s.sh * 100).toFixed(2) : 100}" style="width:90px"></label><label>Monthly cost (full site)<input id="smc" type="number" min="0" value="${e0 ? Math.round(sum(e0.s.c) / 9) : ""}" style="width:120px"></label><label>Monthly rate (full site)<input id="srt" type="number" min="0" value="${e0 ? e0.rate : ""}" style="width:120px"></label><label>Main client<input id="scl" value="${escapeHtml(e0 && e0.s.cl !== "-" ? e0.s.cl : "")}" style="width:120px"></label><button class="btn" data-sv="1">${state.editingSite ? "Save changes" : "Add site"}</button>${state.editingSite ? '<button class="btn" data-ec="1" style="background:var(--mut)">Cancel</button>' : ""}</div><p class="note">The original seven sites keep their month-by-month costs from your sheets; saving a different monthly cost replaces them with one flat figure. New sites start with no bookings. Deleting an original site hides it and can be undone below.</p></section>
-    <section><h2>Import sites from Excel or CSV</h2><div class="f"><label>File<input type="file" id="xf" accept=".xlsx,.xls,.csv"></label><button class="btn" data-imp="1">Import</button>${state.downloads ? '<button class="btn" data-tpl="1" style="background:var(--b)">Download template</button>' : ""}</div><p class="note">Columns: Name, Size, Share %, Monthly cost, Monthly rate, Client, Address. A site whose name already exists is skipped. ${window.XLSX ? "" : "Excel reading is not available in this view; save the sheet as CSV."}</p><p class="note">${escapeHtml(state.importMessage)}</p></section>`;
-  return (
-    form +
-    `<section><h2>Inventory</h2><div class="f"><label>City<select data-fl="c">${opt("city", state.inventoryFilter.c)}</select></label><label>Vendor<select data-fl="v">${opt("ven", state.inventoryFilter.v)}</select></label><label>Format<select data-fl="k">${opt("cat", state.inventoryFilter.k)}</select></label><label>Search<input data-q="sites" value="${escapeHtml(state.search.sites)}" placeholder="name, client, address"></label></div><p class="note">Set each site's full-site monthly rate, permit expiry, address and daily impressions with their source.</p>${state.selectedSites.length ? `<div class="f noprint"><b>${state.selectedSites.length} selected</b><label>Client<input id="bkc" placeholder="leave blank to keep"></label><label>Monthly rate<input id="bkr" type="number" min="0" style="width:110px"></label><label>Monthly cost<input id="bkm" type="number" min="0" style="width:110px"></label><button class="btn" data-bke>Apply to selected</button><button class="x" data-bkd style="width:auto;padding:0 10px">Delete selected</button></div>` : ""}<div class="sc"><table style="min-width:1000px"><thead><tr><th><input type="checkbox" data-selall aria-label="Select all"${state.visibleSites.length && state.visibleSites.every((id) => state.selectedSites.includes(id)) ? " checked" : ""}></th><th>Site</th><th>Share</th><th>Monthly rate (full site)</th><th>Permit expiry</th><th>Address</th><th>Daily impressions</th><th>Avg cost / month</th><th></th></tr></thead><tbody>${tb}</tbody></table></div>${hid.length ? `<p class="note">Hidden sites: ${hid.map((h) => `${escapeHtml(h.n)} <button class="lk" data-sr="${h.id}">Restore</button>`).join(" ")}</p>` : ""}</section>`
-  );
+  const ll = (v) => (v ? String(+(+v).toFixed(6)) : "");
+  const stSel = state.caps.siteStatus
+    ? `<label>Status<select id="sst"><option value="">Active</option><option value="maintenance"${e0 && e0.s.st === "maintenance" ? " selected" : ""}>Under maintenance</option></select></label>`
+    : "";
+  const form = `<section id="om-site-form"><h2>${state.editingSite ? "Edit site" : "Add a site"}</h2><div class="f"><label>Name<input id="sn" value="${escapeHtml(e0 ? e0.s.n : "")}"></label><label>Size<input id="sz" placeholder="40 x 15 ft" value="${escapeHtml(e0 ? e0.s.sz : "")}" style="width:110px"></label><label>Company share %<input id="ssh" type="number" min="1" max="100" value="${e0 ? +(e0.s.sh * 100).toFixed(2) : 100}" style="width:90px"></label><label>Monthly cost (full site)<input id="smc" type="number" min="0" value="${e0 ? Math.round(sum(e0.s.c) / 9) : ""}" style="width:120px"></label><label>Monthly rate (full site)<input id="srt" type="number" min="0" value="${e0 ? e0.rate : ""}" style="width:120px"></label><label>Main client<input id="scl" value="${escapeHtml(e0 && e0.s.cl !== "-" ? e0.s.cl : "")}" style="width:120px"></label><label>Latitude<input id="slat" type="number" step="0.000001" min="-90" max="90" placeholder="24.8607" value="${e0 ? ll(e0.s.lat) : ""}" style="width:120px"></label><label>Longitude<input id="slng" type="number" step="0.000001" min="-180" max="180" placeholder="67.0011" value="${e0 ? ll(e0.s.lng) : ""}" style="width:120px"></label>${stSel}<button class="btn" data-sv="1">${state.editingSite ? "Save changes" : "Add site"}</button>${state.editingSite ? `<button class="btn-ghost" data-ompick="${escapeHtml(state.editingSite)}">${icon("pin", "ic sm")}<span>Pick on map</span></button><button class="btn" data-ec="1" style="background:var(--mut)">Cancel</button>` : ""}</div><p class="note">New sites start with no bookings. Latitude and longitude put the site on the map; leave them empty if you do not know them yet, or use “Pick on map” after saving.${state.caps.siteStatus ? "" : " Maintenance status turns on after the database upgrade."}</p></section>`;
+  const imp = `<section><h2>Import sites from Excel or CSV</h2><div class="f"><label>File<input type="file" id="xf" accept=".xlsx,.xls,.csv"></label><button class="btn" data-imp="1">Import</button>${state.downloads ? '<button class="btn" data-tpl="1" style="background:var(--b)">Download template</button>' : ""}</div><p class="note">Columns: Name, Size, Share %, Monthly cost, Monthly rate, Client, Address. A site whose name already exists is skipped. ${window.XLSX ? "" : "Excel reading is not available in this view; save the sheet as CSV."}</p><p class="note">${escapeHtml(state.importMessage)}</p></section>`;
+  const table = `<section><h2>Inventory table</h2><p class="note">Set each site's full-site monthly rate, permit expiry, address and daily impressions with their source.</p>${state.selectedSites.length ? `<div class="f noprint"><b>${state.selectedSites.length} selected</b>${canBook() ? `<button type="button" class="btn-ghost" data-ombsel="1">${icon("basket", "ic sm")}<span>Add selected to basket</span></button>` : ""}<label>Client<input id="bkc" placeholder="leave blank to keep"></label><label>Monthly rate<input id="bkr" type="number" min="0" style="width:110px"></label><label>Monthly cost<input id="bkm" type="number" min="0" style="width:110px"></label><button class="btn" data-bke>Apply to selected</button><button class="x" data-bkd style="width:auto;padding:0 10px">Delete selected</button></div>` : ""}<div class="sc"><table style="min-width:1100px"><thead><tr><th><input type="checkbox" data-selall aria-label="Select all"${state.visibleSites.length && state.visibleSites.every((id) => state.selectedSites.includes(id)) ? " checked" : ""}></th><th>Site</th><th>Status</th><th>Share</th><th>Monthly rate (full site)</th><th>Permit expiry</th><th>Address</th><th>Daily impressions</th><th>Avg cost / month</th><th></th></tr></thead><tbody>${tb}</tbody></table></div>${hid.length ? `<p class="note">Hidden sites: ${hid.map((h) => `${escapeHtml(h.n)} <button class="lk" data-sr="${h.id}">Restore</button>`).join(" ")}</p>` : ""}</section>`;
+  const sites = rows.map((r) => r.s);
+  const view = state.inventoryView === "table" ? table : state.inventoryView === "cal" ? calendarView(sites) : gridView(sites);
+  return basketView() + (e0 ? form : "") + quickPanel() + filterBar(sites.length) + view + (e0 ? "" : form) + imp;
 }
 
 function renderPlannerTab(k) {
@@ -169,7 +161,7 @@ function renderFieldProofTab(k) {
           `<tr><td>${e.d}</td><td>${escapeHtml(siteName(e.s))}</td><td>${e.sh}</td><td style="text-align:left;white-space:normal">${escapeHtml(e.note || "")}</td><td>${e.img ? `<img class="th" src="${escapeHtml(e.img)}" alt="Proof photo">` : ""}</td><td><button class="x" data-del="${e.id}" aria-label="Delete proof">✕</button></td></tr>`,
       )
       .join("") || '<tr><td colspan="6" class="note">No proof logged yet.</td></tr>';
-  return `<section><h2>Log field proof</h2><div class="f"><label>Site<select id="ps">${siteOptions()}</select></label><label>Date<input id="pd" type="date" value="${today}"></label><label>Shift<select id="psh"><option>Day</option><option>Night</option></select></label><label>Note<input id="pn" placeholder="Condition, issues"></label>${state.assets ? '<label>Photo<input id="pf" type="file" accept="image/*"></label>' : ""}<button class="btn" data-add="p">Log proof</button></div>${state.assets ? "" : '<p class="note">Photo upload is available to editors; others can log notes.</p>'}</section><section><h2>Proof log</h2><div class="sc"><table><thead><tr><th>Date</th><th>Site</th><th>Shift</th><th>Note</th><th>Photo</th><th></th></tr></thead><tbody>${li}</tbody></table></div></section>`;
+  return `${proofTrackerView()}<section><h2>Log field proof</h2><div class="f"><label>Site<select id="ps">${siteOptions()}</select></label><label>Date<input id="pd" type="date" value="${today}"></label><label>Shift<select id="psh"><option>Day</option><option>Night</option></select></label><label>Note<input id="pn" placeholder="Condition, issues"></label>${state.assets ? '<label>Photo<input id="pf" type="file" accept="image/*"></label>' : ""}<button class="btn" data-add="p">Log proof</button></div>${state.assets ? "" : '<p class="note">Photo upload is available to editors; others can log notes.</p>'}</section><section><h2>Proof log</h2><div class="sc"><table><thead><tr><th>Date</th><th>Site</th><th>Shift</th><th>Note</th><th>Photo</th><th></th></tr></thead><tbody>${li}</tbody></table></div></section>`;
 }
 
 function renderInvoicesTab(k) {
@@ -433,6 +425,7 @@ const TAB_VIEWS = {
   rep: renderReportsTab,
   book: renderBookingsTab,
   exp: renderExpensesTab,
+  map: renderMapTab,
 };
 
 export function renderView(k) {

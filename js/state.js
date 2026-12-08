@@ -36,4 +36,18 @@ export const state = {
   armedAt: 0,
   rolePermissions: null,
   connectionStatus: "",
+  // newer database columns available (false until the features migration is applied)
+  caps: { siteStatus: true, proofReview: true },
+  inventoryView: "grid",
+  siteDetail: null,
+  detailMonth: null,
+  quick: null,
+  basketOpen: false,
+  basketDraft: { cl: "", m: 0, n: 1, d: 0 },
+  gridLimit: 24,
+  ptBooking: null,
+  ptDay: null,
+  mapSel: null,
+  mapStatus: "",
+  placing: null,
 };

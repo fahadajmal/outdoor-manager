@@ -13,6 +13,7 @@ import { icon } from "./icons.js";
 export const PAGE_META = {
   dash: ["Overview", "Occupancy, cash position and everything that needs attention today.", []],
   sites: ["Site inventory", "Add, import and manage your billboard sites, rates, permits and addresses.", [["Add site", "#sn", "plus"], ["Import", "#xf", "upload"]]],
+  map: ["Map view", "Every site on the map, coloured by today's status. Click a pin for details.", []],
   rate: ["Pricing", "Price each site from its cost and your target margin, and print rate cards.", []],
   plan: ["Availability", "See which sites are booked, on hold or open month by month, and build quotes.", []],
   cli: ["Client accounts", "Contacts, payment terms and everything each client has booked.", [["Add client", "#cn", "plus"]]],
@@ -74,6 +75,7 @@ export const themeSwitch = () => {
 const STATUS = {
   Paid: "ok", Won: "ok", Received: "ok", Active: "ok", Live: "ok", Issued: "info", Booked: "ok", Own: "info",
   Overdue: "bad", Lost: "bad", Expired: "bad", Unpaid: "warn", Due: "warn", Pending: "warn",
+  Scheduled: "info", Completed: "mut", Hold: "warn", Verified: "ok", Issue: "bad",
   Quoted: "info", Negotiating: "warn", Lead: "mut", Draft: "mut", "Not issued": "mut", "Not invoiced": "mut",
 };
 const NUM = /^[−\-–+]?(PKR\s?)?[\d,]+(\.\d+)?\s?(%|M|K|mo)?$/;

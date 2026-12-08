@@ -23,6 +23,7 @@ export const EXPENSE_CATEGORIES = [
 export const TABS = [
   ["dash", "Dashboard"],
   ["sites", "Inventory"],
+  ["map", "Map view"],
   ["rate", "Rate card"],
   ["plan", "Planner"],
   ["cli", "Clients"],
@@ -41,8 +42,8 @@ export const TABS = [
 
 export const ROLE_TABS = {
   Owner: null,
-  Sales: ["dash", "sites", "rate", "plan", "cli", "book", "pipe", "ins"],
-  Field: ["dash", "proof"],
+  Sales: ["dash", "sites", "map", "rate", "plan", "cli", "book", "pipe", "ins"],
+  Field: ["dash", "proof", "map"],
   Accounts: ["dash", "exp", "inv", "ar", "fin", "cash", "rep"],
 };
 

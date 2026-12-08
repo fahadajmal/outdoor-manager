@@ -37,14 +37,25 @@ Extra rules the database enforces:
 * Photos: members can only upload into a folder named after their own user id, images only,
   10 MB max. Only the Owner can delete or replace photos.
 * Not-signed-in visitors can only sign up / sign in and call `om_keepalive()`.
+* Field proofs (features migration): Field and Owner add proofs, but **only the Owner can verify
+  a proof or flag an issue** (`status`, `verified_by`, `verified_at`, `review_note`). A proof from
+  anyone else is always saved as pending; `uploader_name` and `uploaded_at` are stamped by the
+  database and cannot be faked; replacing a proof's photo puts it back to pending.
+  `verified_by` is always the Owner who changed the status.
+* Site status (`active` / `maintenance`) and coordinates follow the `sites` row: Owner and Sales.
+* Site photo gallery: Owner and Sales add photos to a site (stored in the shared settings);
+  only the Owner sees the remove button. Removing takes the photo off the site; the file stays
+  in storage (deleting stored files stays Owner-only, as before).
+* Booking basket: kept in each browser per user (`localStorage`), not in the database.
+  Turning it into a quote or bookings uses the normal `quotes` / `bookings` rules (Owner, Sales).
 
 ## Tabs per role (app)
 
 | Role | Tabs |
 |---|---|
 | Owner | all, plus Users and "View as" |
-| Sales | Dashboard, Inventory, Rate card, Planner, Clients, Bookings, Pipeline, Insights |
-| Field | Dashboard, Field proof |
+| Sales | Dashboard, Inventory, Map view, Rate card, Planner, Clients, Bookings, Pipeline, Insights |
+| Field | Dashboard, Map view (read only), Field proof |
 | Accounts | Dashboard, Expenses, Invoices, Receivables, Financials, Cash, Reports |
 | Pending | "Waiting for approval" screen only |
 

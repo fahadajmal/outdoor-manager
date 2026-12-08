@@ -12,6 +12,7 @@
  */
 import { authScreen, pendingScreen, hideAuthScreen } from "./auth-screens.js";
 import { createCloudStore } from "./cloud-store.js";
+import { dropTaggedFields, taggedColumns } from "./record-schema.js";
 import { createPhotoStore, downloads } from "./files.js";
 
 const CFG = window.OM_CONFIG || {};
@@ -101,6 +102,13 @@ async function boot() {
     name: profile.name || (profile.email || "").split("@")[0],
     role: profile.role,
   };
+  // Columns from a newer migration may not exist yet: use them only when they do.
+  OMB.caps = {};
+  for (const [table, cols] of Object.entries(taggedColumns("features"))) {
+    const r = await sb.from(table).select(cols.join(",")).limit(1);
+    OMB.caps[table] = !r.error;
+    if (r.error) dropTaggedFields("features", table);
+  }
   store = createCloudStore(sb, { report, status });
   OMB.db = store.db;
   await store.loadAll();

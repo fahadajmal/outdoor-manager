@@ -185,6 +185,13 @@ async function handleClick(e) {
       rt = +$("#srt").value || 0,
       c2 = $("#scl").value.trim() || "-";
     if (mc < 0 || rt < 0) return showWarning("Monthly cost and rate cannot be negative.");
+    const la = $("#slat") ? $("#slat").value.trim() : "",
+      lo = $("#slng") ? $("#slng").value.trim() : "";
+    if ((la === "") !== (lo === "")) return showWarning("Enter both latitude and longitude, or leave both empty.");
+    if (la !== "" && !(+la >= -90 && +la <= 90 && +lo >= -180 && +lo <= 180 && (+la || +lo)))
+      return showWarning("Latitude must be between -90 and 90 and longitude between -180 and 180.");
+    const geo = la === "" ? { lat: undefined, lng: undefined } : { lat: +(+la).toFixed(6), lng: +(+lo).toFixed(6) };
+    if ($("#sst")) geo.st = $("#sst").value || undefined;
     if (state.sites.some((x) => x.n.trim().toLowerCase() === n.toLowerCase() && x.id !== state.editingSite))
       return showWarning('A site named "' + n + '" already exists.');
     state.warning = "";
@@ -199,14 +206,15 @@ async function handleClick(e) {
         });
       } else {
         const q = state.entries.find((x) => x.id === state.editingSite);
-        if (q) await updateEntry(q, { n, sz, sh, mc, rate: rt, cl: c2 });
+        if (q) await updateEntry(q, { n, sz, sh, mc, rate: rt, cl: c2, ...geo });
         await updateSettings({ rates: { ...state.settings.rates, [state.editingSite]: rt } });
       }
       logActivity("Edited site " + n);
       state.editingSite = null;
       render();
     } else {
-      await addEntry({ t: "s", n, sz, sh, mc, rate: rt, cl: c2 });
+      const extra = Object.fromEntries(Object.entries(geo).filter(([, v]) => v !== undefined));
+      await addEntry({ t: "s", n, sz, sh, mc, rate: rt, cl: c2, ...extra });
       logActivity("Added site " + n);
     }
   } else if (b.dataset.imp) {

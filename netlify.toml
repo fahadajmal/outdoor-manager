@@ -16,7 +16,7 @@
     # which blocks injected <script> and onerror=... handlers. Styles still need 'unsafe-inline'
     # because the templates use style="..." attributes. Fonts are self-hosted under vendor/fonts.
     # If you move to a custom Supabase domain, add it to img-src and connect-src.
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 # HTML and config: always revalidate so edits (and a new config.js) show up immediately.
 [[headers]]

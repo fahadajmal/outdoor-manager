@@ -50,6 +50,8 @@ export function rebuildSites() {
         ...(o.sh ? { sh: o.sh } : {}),
         ...(o.cl ? { cl: o.cl } : {}),
         ...(o.mc ? { c: Array(9).fill(o.mc) } : {}),
+        ...(o.lat && o.lng ? { lat: o.lat, lng: o.lng } : {}),
+        ...(o.st ? { st: o.st } : {}),
       };
     })
     .concat(
@@ -75,6 +77,7 @@ export function rebuildSites() {
           src: e.src || "",
           perm: e.perm || "",
           faces: e.faces || 1,
+          st: e.st || "",
           c: Array(9).fill(+e.mc || 0),
           v: Array(9).fill(0),
         })),
