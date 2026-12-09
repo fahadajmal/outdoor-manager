@@ -19,7 +19,10 @@ export function can(a) {
 }
 
 /** What the current (viewed-as) role may write, mirroring PERMISSIONS.md. */
-const WRITES = { Owner: "sbhqyxrip", Sales: "sbhqy", Field: "p", Accounts: "xyri" };
+// round 3: k permit, v vendor contract, z rent payment, w work order (Field: own orders, status / notes / photos only)
+const WRITES = { Owner: "sbhqyxripkvzw", Sales: "sbhqykw", Field: "pw", Accounts: "xyrikvz" };
+/** Create, reassign or delete work orders: Owner and Sales. */
+export const canManageWork = () => ["Owner", "Sales"].includes(effectiveRole());
 export const roleCan = (t) => (WRITES[effectiveRole()] || "").includes(t);
 export const roleCanSettings = () => ["Owner", "Sales", "Accounts"].includes(effectiveRole());
 export const isOwnerView = () => effectiveRole() === "Owner";

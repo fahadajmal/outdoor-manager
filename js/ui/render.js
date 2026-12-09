@@ -15,18 +15,22 @@ import { OMB } from "../backend/index.js";
 import { icon } from "./icons.js";
 import { enhance, pageHeader, themeSwitch } from "./shell.js";
 import { enhanceLists } from "./lists.js";
+import { bellButton, remindersCentre } from "./round3.js";
 
 export function render() {
   applyStart(state.settings.start);
   state.currentMonthIndex = (+today.slice(0, 4) - state.startYear) * 12 + (+today.slice(5, 7) - state.startMonth);
   const role = effectiveRole(),
     al = ROLE_TABS[role] || null;
-  if (al && !al.includes(state.activeTab)) state.activeTab = al[0];
+  // round 3 tabs only when the database has their tables
+  const r3 = (t) => state.caps.round3 !== false || !["wo", "perm"].includes(t);
+  if ((al && !al.includes(state.activeTab)) || !r3(state.activeTab)) state.activeTab = al ? al[0] : "dash";
   const tabs = TABS.filter((t) =>
     t[0] === "users"
       ? state.mode === "cloud" && state.currentUser && state.currentUser.role === "Owner" && !al
-      : !al || al.includes(t[0]),
+      : (!al || al.includes(t[0])) && r3(t[0]),
   );
+  const k = calc();
   const canViewAs = state.mode === "local" || (state.currentUser && state.currentUser.role === "Owner");
   const name = state.mode === "cloud" && state.currentUser ? state.currentUser.name : readLocal("om-name", "");
   const email = state.currentUser ? state.currentUser.email || "" : "";
@@ -69,7 +73,7 @@ export function render() {
   $("#top").innerHTML =
     `<button type="button" class="icon-btn menu" data-drawer aria-label="Open menu">${icon("menu")}</button>` +
     `<div class="crumb"><span>Outdoor Manager</span>${icon("chevron", "ic xs")}<b>${tabLabel}</b></div>` +
-    `<div class="top-r">${conn}${
+    `<div class="top-r">${conn}${bellButton(k)}${
       roleCan("b")
         ? `<button type="button" class="bsk-top${state.basketOpen ? " on" : ""}" data-ombopen="1" aria-label="Booking basket, ${basket().length} sites" title="Booking basket">${icon("basket", "ic sm")}<span class="nl">Basket</span><b class="cnt" id="om-bcount">${basket().length}</b></button>`
         : ""
@@ -99,7 +103,7 @@ export function render() {
     loadProfiles();
   }
   const main = $("#main");
-  main.innerHTML = pageHeader(state.activeTab, tabLabel) + w + renderView(calc());
+  main.innerHTML = pageHeader(state.activeTab, tabLabel) + w + remindersCentre(k) + renderView(k);
   enhance(main);
   enhanceLists(main);
   if (state.activeTab === "map") mountMap(render, savePick);

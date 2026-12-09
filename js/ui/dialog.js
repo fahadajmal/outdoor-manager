@@ -1,7 +1,7 @@
 /** Confirmation dialog for every delete (built with DOM APIs, no inline script or HTML from data). */
 import { siteName } from "../core/sites.js";
 
-const LABEL = { s: "site", b: "booking", h: "hold", q: "quote", y: "payment", x: "expense", r: "receivable", i: "payment record", p: "field proof", l: "log entry" };
+const LABEL = { s: "site", b: "booking", h: "hold", q: "quote", y: "payment", x: "expense", r: "receivable", i: "payment record", p: "field proof", l: "log entry", k: "permit", v: "vendor contract", z: "rent payment", w: "work order" };
 export const describeRecord = (r) =>
   (LABEL[r.t] || "record") + [r.s ? " of " + siteName(r.s) : "", r.cl ? " for " + r.cl : r.party ? " for " + r.party : r.cat ? " (" + r.cat + ")" : ""].join("");
 

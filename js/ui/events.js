@@ -496,7 +496,7 @@ async function inlineEdit(t) {
     return render();
   }
   const p = { [f]: v };
-  if (f === "sd" || f === "ed") {
+  if ((f === "sd" || f === "ed") && (q.t === "b" || q.t === "q" || q.t === "h")) {
     if (v === undefined) Object.assign(p, { sd: undefined, ed: undefined, foc: undefined });
     else {
       const sd = f === "sd" ? v : q.sd,

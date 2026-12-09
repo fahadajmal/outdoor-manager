@@ -777,3 +777,49 @@ td.chg s{opacity:.65}
 dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;margin:6px 0 0}
 dl.kv dt{color:var(--mut)}
 dl.kv dd{margin:0;word-break:break-word}
+
+/* ---------------------------------------------------------------- round 3: reminders, work orders, permits */
+.bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--pan); color: var(--ink); cursor: pointer; }
+.bell:hover, .bell.on { background: var(--bs); color: var(--b); border-color: var(--b); }
+.bell .cnt { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--b); color: #fff; font-size: 10.5px; line-height: 18px; text-align: center; font-weight: 700; }
+.bell.has-over .cnt { background: var(--r); }
+.remc { border-color: var(--b); }
+.remc h2, .remp h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.remc h3 { margin: 14px 0 6px; font-size: 13px; }
+.rems { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rem { display: grid; grid-template-columns: 30px 1fr auto auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--pan); }
+.rem-over { border-left: 4px solid var(--r); }
+.rem-now { border-left: 4px solid var(--a); }
+.rem-soon { border-left: 4px solid var(--b); }
+.rem-ic { display: inline-flex; width: 30px; height: 30px; border-radius: 9px; align-items: center; justify-content: center; background: var(--fill); color: var(--mut); }
+.rem-t { min-width: 0; display: flex; flex-direction: column; }
+.rem-t b { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.rem-t small { color: var(--mut); font-size: 12px; overflow-wrap: anywhere; }
+.rem-a { display: inline-flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
+.rem-set { margin-top: 12px; }
+.rem-set summary, .remc details summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-top: 10px; }
+@media (max-width: 640px) { .rem { grid-template-columns: 30px 1fr; } .rem .badge, .rem-a { grid-column: 2; justify-self: start; } }
+.wo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 10px; }
+.wo { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--pan); display: flex; flex-direction: column; gap: 8px; }
+.wo.late { border-color: var(--r); box-shadow: 0 0 0 1px var(--r) inset; }
+.wo header { display: flex; gap: 6px; flex-wrap: wrap; }
+.wo h3 { margin: 0; font-size: 14px; }
+.wo h3 input { width: 100% !important; font-weight: 600; }
+.wo p.note { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.wo .f { margin: 0; }
+.wo-notes { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--mut); }
+.wo-notes input { width: 100% !important; }
+.wo-phs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wo-ph { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--mut); }
+.wo-ph img { width: 100%; height: 110px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.empty-ph.sm { display: flex; align-items: center; justify-content: center; height: 110px; border-radius: 10px; border: 1px dashed var(--line); background: var(--fill); }
+.wo footer { display: flex; justify-content: flex-end; }
+.upl.sm { font-size: 12px; padding: 3px 8px; margin-top: 4px; }
+.r3site ul.plain, ul.plain { list-style: none; padding: 0; margin: 6px 0 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+tr.sel td { background: var(--bs); }
+.ledger .dgrid { align-items: start; }
+.logo-prev { height: 40px; max-width: 140px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; padding: 3px; background: #fff; }
+.brand-f { margin-top: 8px; align-items: end; }
+.pt-pdf { display: inline-flex; gap: 4px; margin-left: auto; }
+button.lk .ic.xs { vertical-align: -2px; }
+@media print { .bell, .remc, .remp { display: none !important; } }

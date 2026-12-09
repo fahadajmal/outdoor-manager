@@ -37,7 +37,7 @@ export const state = {
   rolePermissions: null,
   connectionStatus: "",
   // newer database columns available (false until the features migration is applied)
-  caps: { siteStatus: true, proofReview: true, audit: false, invoices: false, round2: false },
+  caps: { siteStatus: true, proofReview: true, audit: false, invoices: false, round2: false, round3: true },
   inventoryView: "grid",
   siteDetail: null,
   detailMonth: null,
@@ -57,4 +57,11 @@ export const state = {
   tableQ: {}, // per-table search text
   bulk: [], // ids ticked for bulk actions on the lists
   bookDraft: {},
+  // round 3
+  remOpen: false, // reminders centre open
+  remTick: 0, // bumps when a reminder is snoozed / dismissed
+  fieldUsers: null, // [{ id, name }] for the work-order assignee picker
+  woFilter: "open",
+  permSite: "",
+  pdfBusy: "",
 };
