@@ -103,3 +103,18 @@ after the highest one only if you reinsert the exported rows).
 
 Restoring a backup file after the round-2 migration works as before. The restore deletes and
 re-inserts every record, so the change history records those deletions (with the old rows).
+
+## Undo the round-3 migration (permits, vendor contracts, rent payments, work orders)
+
+Take a backup first (Reports -> Backup: the JSON file includes the round-3 records). Then run
+`supabase/rollback/20261210000000_round3_down.sql` in the SQL Editor. It puts the original
+`backups.restore_snapshot` / `backups.restore_app_backup` back, removes the snapshot hook and the
+`docs` upload policies, and **drops the four tables with their data**. Files already uploaded to
+the `docs` bucket stay. The app keeps working and hides the two tabs.
+
+After the round-3 migration, snapshots include the four tables, and both restore functions
+restore them (restoring a single table works too:
+`select backups.restore_snapshot(<id>, array['work_orders']);`). A backup file restored with
+`backups.restore_app_backup` brings back permits, contracts, rent payments and work orders
+(including assignee, done time and photos). Re-applying the migration after a rollback and
+restoring a snapshot taken before the rollback brings the round-3 data back.
