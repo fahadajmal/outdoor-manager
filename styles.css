@@ -755,3 +755,10 @@ div.warn.placing { display: flex; align-items: center; gap: 8px; }
   .btotal { justify-content: flex-start; }
 }
 @media print { .fbar, .vsw, .bsk-top, .basket, .quick { display: none !important; } }
+
+/* confirmation dialog */
+dialog.omdlg { border: 1px solid var(--line); border-radius: 16px; padding: 22px 22px 18px; max-width: 440px; width: calc(100% - 32px); background: var(--pan); color: var(--ink); box-shadow: var(--shadow-lg); }
+dialog.omdlg::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(2px); }
+dialog.omdlg h3 { margin: 0 0 6px; font-size: 16px; }
+.omdlg-acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.btn.danger { background: var(--r); box-shadow: none; }

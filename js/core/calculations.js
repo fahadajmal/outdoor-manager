@@ -3,7 +3,7 @@ import { AGE_BUCKETS } from "../config/constants.js";
 import { monthEnd, today } from "./calendar.js";
 import { clientAt, rebuildSites, siteById } from "./sites.js";
 import { state } from "../state.js";
-import { escapeHtml, formatNumber, invoiceHash, signClass, sum } from "../utils/format.js";
+import { escapeHtml, formatNumber, invoiceHash, ratio, signClass, sum } from "../utils/format.js";
 
 export function buildInvoices(k) {
   const now = new Date(today + "T00:00:00"),
@@ -136,7 +136,7 @@ export function rateCardMetrics(r) {
   return {
     c,
     list,
-    floor: c / (1 - state.settings.tm / 100),
+    floor: state.settings.tm < 100 ? c / (1 - state.settings.tm / 100) : null,
     ach,
     open: 9 - sold,
     disc: list && ach ? 1 - ach / list : null,
@@ -208,7 +208,7 @@ export function calc() {
     }
     const rev = sum(V),
       cost = sum(C);
-    return { s, C, V, rate, rev, cost, net: rev - cost, occ: rate ? rev / (rate * s.sh * 9) : null };
+    return { s, C, V, rate, rev, cost, net: rev - cost, occ: ratio(rev, rate * s.sh * 9) };
   });
   let cum = 0;
   const cu = rec.map((x, i) => (cum += x - paid[i]));

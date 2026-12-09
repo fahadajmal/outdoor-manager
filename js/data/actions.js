@@ -7,35 +7,74 @@ import { render } from "../ui/render.js";
 import { $, readLocal } from "../utils/dom.js";
 import { clientIdFor } from "../backend/record-schema.js";
 
+const LABEL = { s: "site", b: "booking", h: "hold", q: "quote", y: "payment", x: "expense", r: "receivable", i: "invoice payment", p: "field proof" };
+const show = (v) => (v === undefined || v === null || v === "" ? "-" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const recordName = (q) =>
+  (LABEL[q.t] || "record") + " " + [q.s ? siteName(q.s) : "", q.cl || q.cat || q.n || q.party || ""].filter(Boolean).join(" ");
+
+/*
+ * Whether a record lives in the database is decided by the mode (state.db),
+ * never by its id. Ids are whatever the database or a restored backup gave
+ * them (an id restored from an offline backup starts with "loc_"), and a
+ * failed cloud write never becomes a local-only record.
+ */
 export async function updateEntry(q, p) {
-  logActivity(
-    "Changed " +
-      (q.cl || q.cat || q.n || "record") +
-      ": " +
-      Object.keys(p)
-        .map((k) => k + " " + (q[k] ?? "-") + " → " + p[k])
-        .join("; "),
-  );
+  const keys = Object.keys(p).filter((k) => JSON.stringify(q[k]) !== JSON.stringify(p[k]));
+  if (!keys.length) return true;
+  const before = Object.fromEntries(keys.map((k) => [k, q[k]]));
   const n = { ...q, ...p };
   delete n.id;
-  if (state.db && !q.id.startsWith("loc_"))
+  if (state.db) {
     try {
       await state.db.collection("entries").doc(q.id).set(n);
-    } catch (e) {}
-  else {
+    } catch (e) {
+      return false;
+    }
+  } else {
     Object.assign(q, p);
     render();
   }
+  // With the audit trail installed the database keeps old -> new for the Owner;
+  // the shared activity log then only names the fields.
+  logActivity(
+    "Changed " +
+      recordName(q) +
+      ": " +
+      (state.caps.audit
+        ? keys.join(", ")
+        : keys.map((k) => k + " " + show(before[k]) + " → " + show(p[k])).join("; ")),
+  );
+  return true;
 }
 
 export async function addEntry(o) {
-  if (state.db)
+  if (state.db) {
     try {
       await state.db.collection("entries").add(o);
-      return;
-    } catch (e) {}
-  state.entries.push({ ...o, id: "loc_" + Math.random() });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  state.entries.push({ ...o, id: "loc_" + Date.now() + Math.random().toString(36).slice(2, 7) });
   render();
+  return true;
+}
+
+export async function deleteEntry(id, { log = true } = {}) {
+  const dr = state.entries.find((x) => x.id === id);
+  if (state.db) {
+    try {
+      await state.db.collection("entries").doc(id).delete();
+    } catch (e) {
+      return false;
+    }
+  } else {
+    state.entries = state.entries.filter((x) => x.id !== id);
+    render();
+  }
+  if (log && dr) logActivity("Deleted " + recordName(dr) + (dr.a != null ? " " + Math.round(dr.a).toLocaleString("en-US") : ""));
+  return true;
 }
 
 export function confirmArmed(k) {
@@ -206,15 +245,5 @@ export async function addRecord(t) {
     "Added " +
       ({ b: "booking", x: "expense", p: "proof", q: "quote", h: "hold", y: "payment", r: "receivable" }[t] || t),
   );
-  if (state.db)
-    try {
-      await state.db.collection("entries").add(o);
-    } catch (e) {
-      state.entries.push({ ...o, id: "loc_" + Date.now() + Math.random().toString(36).slice(2, 7) });
-      render();
-    }
-  else {
-    state.entries.push({ ...o, id: "loc_" + Date.now() + Math.random().toString(36).slice(2, 7) });
-    render();
-  }
+  await addEntry(o);
 }

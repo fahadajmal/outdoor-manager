@@ -8,7 +8,7 @@ import { TRACKED_MONTHS, addDays, monthLast, monthStart, parseDate } from "../co
 import { isOwnerView, roleCan } from "../core/roles.js";
 import { siteById } from "../core/sites.js";
 import { state } from "../state.js";
-import { escapeHtml as e, formatNumber } from "../utils/format.js";
+import { escapeHtml as e, formatNumber, ratio } from "../utils/format.js";
 import { icon } from "./icons.js";
 
 export const SHIFTS = ["Day", "Night"];
@@ -68,8 +68,8 @@ export function proofTrackerView() {
     })
     .join("");
   const total = days.length * 2,
-    pctU = Math.round((uploaded / total) * 100),
-    pctV = Math.round((verified / total) * 100);
+    pctU = Math.round((ratio(uploaded, total) || 0) * 100),
+    pctV = Math.round((ratio(verified, total) || 0) * 100);
   const canUp = roleCan("p") && !!state.assets,
     canVf = isOwnerView() && state.caps.proofReview;
   const slots = SHIFTS.map((sh) => {

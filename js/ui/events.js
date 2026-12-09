@@ -7,7 +7,7 @@ import { hasBookingClash, siteById, siteInfo, siteName } from "../core/sites.js"
 import {
   addEntry,
   addRecord,
-  confirmArmed,
+  deleteEntry,
   logActivity,
   saveClientField,
   showWarning,
@@ -20,6 +20,7 @@ import { render } from "./render.js";
 import { $, writeLocal } from "../utils/dom.js";
 import { formatMillions, sum, toCsv } from "../utils/format.js";
 import { OMB } from "../backend/index.js";
+import { confirmDelete, describeRecord } from "./dialog.js";
 
 async function handleClick(e) {
   const b = e.target.closest("button");
@@ -118,22 +119,15 @@ async function handleClick(e) {
     const ok = state.selectedSites.filter((id) => !state.entries.some((e) => e.s === id && e.t !== "l")),
       blocked = state.selectedSites.filter((id) => !ok.includes(id));
     if (!ok.length) return showWarning("None can be deleted: all selected sites have linked records.");
-    if (!confirmArmed("bkd" + ok.join()))
-      return showWarning(
-        'Click "Delete selected" again to confirm deleting ' +
-          ok.length +
-          " site(s)" +
-          (blocked.length ? " (" + blocked.length + " skipped: they have linked records)" : "") +
-          ".",
-      );
+    if (
+      !(await confirmDelete(
+        "Delete " + ok.length + " site" + (ok.length > 1 ? "s" : "") + "?",
+        { detail: ok.map(siteName).join(", ") + (blocked.length ? ". " + blocked.length + " skipped: they have linked records." : ".") },
+      ))
+    )
+      return;
     const names = ok.map(siteName).join(", ");
-    for (const id of ok) {
-      if (state.db && !id.startsWith("loc_"))
-        try {
-          await state.db.collection("entries").doc(id).delete();
-        } catch (e) {}
-      else state.entries = state.entries.filter((x) => x.id !== id);
-    }
+    for (const id of ok) await deleteEntry(id, { log: false });
     logActivity("Deleted sites: " + names);
     state.selectedSites = state.selectedSites.filter((id) => !ok.includes(id));
     state.warning = blocked.length ? blocked.length + " site(s) kept: they have linked records." : "";
@@ -164,18 +158,11 @@ async function handleClick(e) {
           used +
           " linked record(s) (bookings, holds, expenses, payments or proof). Delete those first.",
       );
-    if (!confirmArmed("sd" + id)) return showWarning("Click ✕ again to confirm deleting " + siteName(id) + ".");
+    if (!(await confirmDelete("Delete the site " + siteName(id) + "?"))) return;
     logActivity("Deleted site " + siteName(id));
     if (s0)
       await updateSettings({ sx: { ...state.settings.sx, [id]: { ...(state.settings.sx[id] || {}), del: true } } });
-    else if (state.db && !id.startsWith("loc_"))
-      try {
-        await state.db.collection("entries").doc(id).delete();
-      } catch (e) {}
-    else {
-      state.entries = state.entries.filter((x) => x.id !== id);
-      render();
-    }
+    else await deleteEntry(id, { log: false });
   } else if (b.dataset.sv) {
     const n = $("#sn").value.trim();
     if (!n) return showWarning("Enter a site name.");
@@ -265,13 +252,7 @@ async function handleClick(e) {
         n: q.n,
         a: Math.round((state.settings.rates[id] ?? siteById(id).rate) * (1 - q.d / 100)),
       };
-      if (state.db)
-        try {
-          await state.db.collection("entries").add(o);
-        } catch (e) {
-          state.entries.push({ ...o, id: "loc_" + Math.random() });
-        }
-      else state.entries.push({ ...o, id: "loc_" + Math.random() });
+      if (!(await addEntry(o))) return;
     }
     await updateEntry(q, { st: "Won" });
     render();
@@ -292,52 +273,13 @@ async function handleClick(e) {
     const x = buildInvoices(calc()).find((i) => i.key === b.dataset.pay);
     if (!x) return;
     if (x.paid) {
-      if (state.db && !x.pid.startsWith("loc_"))
-        try {
-          await state.db.collection("entries").doc(x.pid).delete();
-        } catch (e) {}
-      else {
-        state.entries = state.entries.filter((e) => e.id !== x.pid);
-        render();
-      }
-    } else {
-      const o = { t: "i", k: x.key, d: today };
-      if (state.db)
-        try {
-          await state.db.collection("entries").add(o);
-        } catch (e) {
-          state.entries.push({ ...o, id: "loc_" + Date.now() + Math.random().toString(36).slice(2, 7) });
-          render();
-        }
-      else {
-        state.entries.push({ ...o, id: "loc_" + Date.now() + Math.random().toString(36).slice(2, 7) });
-        render();
-      }
-    }
+      await deleteEntry(x.pid, { log: false });
+    } else await addEntry({ t: "i", k: x.key, d: today });
   } else if (b.dataset.del) {
-    const id = b.dataset.del;
-    if (!confirmArmed("del" + id)) return showWarning("Click ✕ again to confirm the delete.");
-    const dr = state.entries.find((x) => x.id === id);
-    logActivity(
-      "Deleted " +
-        (dr
-          ? ({ b: "booking", x: "expense" }[dr.t] || dr.t) +
-            " " +
-            (dr.s ? siteName(dr.s) : "") +
-            " " +
-            (dr.cl || dr.cat || "") +
-            " " +
-            (dr.a != null ? formatMillions(dr.a) : "")
-          : "a record"),
-    );
-    if (state.db && !id.startsWith("loc_"))
-      try {
-        await state.db.collection("entries").doc(id).delete();
-      } catch (e) {}
-    else {
-      state.entries = state.entries.filter((x) => x.id !== id);
-      render();
-    }
+    const id = b.dataset.del,
+      dr = state.entries.find((x) => x.id === id);
+    if (!(await confirmDelete(dr ? "Delete this " + describeRecord(dr) + "?" : "Delete this record?"))) return;
+    await deleteEntry(id);
   }
 }
 

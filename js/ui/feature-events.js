@@ -7,12 +7,13 @@ import { today } from "../core/calendar.js";
 import { TRACKED_MONTHS, sitePhotos } from "../core/availability.js";
 import { isOwnerView, roleCan } from "../core/roles.js";
 import { hasBookingClash, siteById, siteInfo, siteName } from "../core/sites.js";
-import { addEntry, confirmArmed, logActivity, showWarning, updateEntry, updateSettings } from "../data/actions.js";
+import { addEntry, logActivity, showWarning, updateEntry, updateSettings } from "../data/actions.js";
 import { addToBasket, basket, setBasket, toggleBasket } from "../data/basket.js";
 import { state } from "../state.js";
 import { $, writeLocal } from "../utils/dom.js";
 import { basketCheck, basketSummaryHtml } from "./inventory.js";
 import { proofFor } from "./proof-tracker.js";
+import { confirmDelete } from "./dialog.js";
 
 const me = () => (state.currentUser && (state.currentUser.name || state.currentUser.email)) || "Me";
 const top = () => scrollTo(0, 0);
@@ -86,8 +87,7 @@ export function installFeatureHandlers(render) {
         setBasket(basket().filter((x) => x !== d.ombrm));
         render();
       } else if (d.ombclr) {
-        if (!confirmArmed("bclr")) return showWarning("Click “Empty basket” again to remove every site from it.");
-        state.warning = "";
+        if (!(await confirmDelete("Empty the basket?", { ok: "Empty basket", detail: "Removes every site from your basket. Nothing in the database changes." }))) return;
         setBasket([]);
         render();
       } else if (d.ombq) await basketQuote();
@@ -241,8 +241,7 @@ async function galleryUpload(sid, input) {
 async function galleryRemove(v) {
   const [sid, n] = v.split("|");
   if (!isOwnerView()) return;
-  if (!confirmArmed("grm" + v)) return showWarning("Click the bin again to remove this photo from the site.");
-  state.warning = "";
+  if (!(await confirmDelete("Remove this photo from " + siteName(sid) + "?", { ok: "Remove photo", detail: "The photo is taken off this site. The file stays in storage." }))) return;
   const list = sitePhotos(sid);
   list.splice(+n, 1);
   await saveGallery(sid, list);

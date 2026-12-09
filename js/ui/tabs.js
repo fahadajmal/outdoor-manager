@@ -24,7 +24,7 @@ import {
   todayView,
 } from "./sections.js";
 import { chartSvg, holdCell, monthOptions, siteOptions } from "./widgets.js";
-import { escapeHtml, formatDate, formatMillions, formatNumber, signClass, sum } from "../utils/format.js";
+import { escapeHtml, formatDate, formatMillions, formatNumber, ratio, signClass, sum } from "../utils/format.js";
 import { OMB } from "../backend/index.js";
 import { STATUS_BADGE, STATUS_LABEL, siteStatus } from "../core/availability.js";
 import { basketButton, basketView, calendarView, canBook, filterBar, gridView, quickPanel, siteDetailView, siteMatches } from "./inventory.js";
@@ -213,7 +213,7 @@ function renderFinancialsTab(k) {
       const a = ar(r.s),
         fr = r.rev / r.s.sh / 9,
         fc = r.cost / r.s.sh / 9;
-      return `<tr><td>${escapeHtml(r.s.n)}</td><td>${formatNumber(a)}</td><td>${formatNumber(fr / a)}</td><td>${formatNumber(fc / a)}</td><td>${formatNumber(fc)}</td><td>${r.rate ? Math.round((fc / r.rate) * 100) + "%" : "n/a"}</td><td>${r.occ === null ? "n/a" : Math.round(r.occ * 100) + "%"}</td></tr>`;
+      return `<tr><td>${escapeHtml(r.s.n)}</td><td>${formatNumber(a)}</td><td>${a ? formatNumber(fr / a) : "n/a"}</td><td>${a ? formatNumber(fc / a) : "n/a"}</td><td>${formatNumber(fc)}</td><td>${r.rate ? Math.round((fc / r.rate) * 100) + "%" : "n/a"}</td><td>${r.occ === null ? "n/a" : Math.round(r.occ * 100) + "%"}</td></tr>`;
     })
     .join("");
   const bv = bookedValueByClient(),
@@ -278,10 +278,10 @@ function renderInsightsTab(k) {
         : "";
     })(),
   ].filter(Boolean);
-  const lab = R.map((r) => r.s.n.split(" ")[0]),
+  const lab = R.map((r) => String(r.s.n || "").split(" ")[0]),
     occ = state.monthLabels
       .slice(0, 9)
-      .map((_, m) => (state.sites.filter((s) => clientAt(s, m)).length / state.sites.length) * 100e6);
+      .map((_, m) => (ratio(state.sites.filter((s) => clientAt(s, m)).length, state.sites.length) || 0) * 100e6);
   const cp = R.map((r) => {
     const im = (siteInfo(r.s.id).imp || 0) * 30,
       fm = r.rev / r.s.sh / 9;

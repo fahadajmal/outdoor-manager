@@ -22,9 +22,13 @@ export function invoiceHash(id) {
 
 export const sum = (a) => a.reduce((x, y) => x + y, 0);
 
-export const formatNumber = (n) => Math.round(n).toLocaleString("en-US");
+/** Never prints NaN / Infinity: anything that is not a finite number shows as "n/a". */
+export const formatNumber = (n) => (Number.isFinite(+n) ? Math.round(+n).toLocaleString("en-US") : "n/a");
+/** a / b, or null when b is 0, missing or the result is not a finite number (no NaN% anywhere). */
+export const ratio = (a, b) => (+b > 0 && Number.isFinite(+a / +b) ? +a / +b : null);
+export const pctText = (a, b) => (ratio(a, b) === null ? "n/a" : Math.round(ratio(a, b) * 100) + "%");
 
-export const formatMillions = (n) => (n < 0 ? "−" : "") + (Math.abs(n) / 1e6).toFixed(1) + "M";
+export const formatMillions = (n) => (Number.isFinite(+n) ? (n < 0 ? "−" : "") + (Math.abs(n) / 1e6).toFixed(1) + "M" : "n/a");
 
 export const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

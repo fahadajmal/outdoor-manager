@@ -37,7 +37,7 @@ export const state = {
   rolePermissions: null,
   connectionStatus: "",
   // newer database columns available (false until the features migration is applied)
-  caps: { siteStatus: true, proofReview: true },
+  caps: { siteStatus: true, proofReview: true, audit: false, invoices: false, round2: false },
   inventoryView: "grid",
   siteDetail: null,
   detailMonth: null,

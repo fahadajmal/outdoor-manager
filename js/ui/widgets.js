@@ -15,7 +15,9 @@ export function chartSvg(lab, ser, h = 190) {
     pt = 8,
     ih = h - pb - pt,
     iw = W - pl - 6,
-    all = ser.flatMap((s) => s.d);
+    clean = (v) => (Number.isFinite(+v) ? +v : 0),
+    all = ser.flatMap((s) => s.d.map(clean));
+  if (!lab.length) return '<div class="empty"><b>No data yet</b><span>The chart appears once there are sites.</span></div>';
   let hi = Math.max(0, ...all),
     lo = Math.min(0, ...all);
   if (hi === lo) hi = 1;
@@ -28,7 +30,7 @@ export function chartSvg(lab, ser, h = 190) {
     o += `<line x1="${pl}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl - 4}" y="${y(v) + 3}" text-anchor="end" font-size="9" fill="var(--mut)">${(v / 1e6).toFixed(0)}</text>`;
   }
   ser.forEach((s, k) =>
-    s.d.forEach((v, i) => {
+    s.d.map(clean).forEach((v, i) => {
       const x = pl + i * g + g * 0.1 + k * bw,
         a = y(0),
         b = y(v);

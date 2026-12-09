@@ -1,7 +1,7 @@
 /** Reusable page sections shown inside several tabs (holds, payments, receivables, reports...). */
 import { AGE_BUCKETS, EXPENSE_CATEGORIES, costCategoriesBySite } from "../config/constants.js";
 import { rateCardMetrics, receivableRows, receivablesAsOf } from "../core/calculations.js";
-import { today } from "../core/calendar.js";
+import { monthEnd, today } from "../core/calendar.js";
 import { campaigns, clientAt, siteById, siteInfo, siteName, siteOf } from "../core/sites.js";
 import { state } from "../state.js";
 import { monthOptions, siteOptions } from "./widgets.js";
@@ -197,7 +197,7 @@ export function todayView(k) {
   const now = new Date(today + "T00:00:00"),
     cs = campaigns().filter((c) => c.a <= state.currentMonthIndex && state.currentMonthIndex <= c.b),
     live = [...new Set(cs.map((c) => c.s))];
-  const end = (b) => new Date(2026 + Math.floor((b + 9) / 12), ((b + 9) % 12) + 1, 0),
+  const end = (b) => monthEnd(b),
     dl = (d) => Math.round((d - now) / 864e5);
   const ending = cs.map((c) => ({ c, d: dl(end(c.b)) })).filter((x) => x.d >= 0 && x.d <= 30);
   const perm = state.sites
