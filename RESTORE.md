@@ -87,3 +87,19 @@ Run `supabase/rollback/20261208000000_features_down.sql` in the SQL Editor. It c
 `site_status` and the proof review values (status, verifier, review note, uploader, upload
 time) back into each row's `extra`, then drops those columns, the trigger and the index.
 Latitude / longitude stay. Running the migration again later moves the values back.
+
+## Undo the round-2 migration (change history, checks, invoice numbers, agency / brand / dates / FOC)
+
+Take a backup first (Reports -> Backup). Then run
+`supabase/rollback/20261209000000_round2_down.sql` in the SQL Editor. It copies agency, brand,
+start / end dates and FOC days of bookings and quotes, and the financial-year month, back into
+each row's `extra` (where the app keeps them without the migration), then drops the change
+history (`audit_log`), the issued invoice numbers (`invoice_numbers`), the input-check and
+overlap triggers and the new columns. **The change history and the issued numbers are lost**;
+export them first if you need them:
+`select * from audit_log order by at;` and `select * from invoice_numbers order by invoice_no;`.
+Running the migration again later moves the values back into the columns (numbers restart
+after the highest one only if you reinsert the exported rows).
+
+Restoring a backup file after the round-2 migration works as before. The restore deletes and
+re-inserts every record, so the change history records those deletions (with the old rows).

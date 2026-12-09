@@ -42,6 +42,13 @@ Extra rules the database enforces:
   anyone else is always saved as pending; `uploader_name` and `uploaded_at` are stamped by the
   database and cannot be faked; replacing a proof's photo puts it back to pending.
   `verified_by` is always the Owner who changed the status.
+* Change history (round-2 migration, `audit_log`): written only by database triggers; **only the
+  Owner can read it**; nobody can insert, edit or delete rows through the API.
+* Invoice numbers (`invoice_numbers`): every member reads them; only the Owner and Accounts can
+  issue them, and only through `om_assign_invoice_numbers()` (the table cannot be written directly).
+* Input checks and booking-overlap blocking apply to every role (Owner included) on the API;
+  the backup restore functions and the SQL editor skip them.
+* Backup download (Reports -> Backup, JSON / CSV): Owner only in the app.
 * Site status (`active` / `maintenance`) and coordinates follow the `sites` row: Owner and Sales.
 * Site photo gallery: Owner and Sales add photos to a site (stored in the shared settings);
   only the Owner sees the remove button. Removing takes the photo off the site; the file stays

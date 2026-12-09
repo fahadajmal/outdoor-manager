@@ -19,14 +19,18 @@ const el = (tag, props = {}, kids = []) => {
   return n;
 };
 
-const rowText = (tr) =>
-  (
-    tr.textContent +
+/** Visible text of a row: cell text without the unchosen <option>s, plus the values typed in its inputs. */
+function rowText(tr) {
+  const c = tr.cloneNode(true);
+  c.querySelectorAll("select").forEach((x) => x.remove());
+  return (
+    c.textContent +
     " " +
     [...tr.querySelectorAll("input:not([type=checkbox]),select")]
       .map((i) => (i.tagName === "SELECT" ? (i.selectedOptions[0] || {}).textContent || "" : i.value))
       .join(" ")
   ).toLowerCase();
+}
 
 export function applySearch(table, q) {
   const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
