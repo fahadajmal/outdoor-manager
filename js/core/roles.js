@@ -17,3 +17,9 @@ export function can(a) {
   const r = state.rolePermissions[state.currentUser && state.currentUser.id];
   return !!(r && r[a]);
 }
+
+/** What the current (viewed-as) role may write, mirroring PERMISSIONS.md. */
+const WRITES = { Owner: "sbhqyxrip", Sales: "sbhqy", Field: "p", Accounts: "xyri" };
+export const roleCan = (t) => (WRITES[effectiveRole()] || "").includes(t);
+export const roleCanSettings = () => ["Owner", "Sales", "Accounts"].includes(effectiveRole());
+export const isOwnerView = () => effectiveRole() === "Owner";

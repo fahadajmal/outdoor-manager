@@ -12,6 +12,7 @@
  */
 import { authScreen, pendingScreen, hideAuthScreen } from "./auth-screens.js";
 import { createCloudStore } from "./cloud-store.js";
+import { dropTaggedFields, taggedColumns } from "./record-schema.js";
 import { createPhotoStore, downloads } from "./files.js";
 
 const CFG = window.OM_CONFIG || {};
@@ -101,11 +102,50 @@ async function boot() {
     name: profile.name || (profile.email || "").split("@")[0],
     role: profile.role,
   };
+  // Columns from a newer migration may not exist yet: use them only when they do.
+  OMB.caps = {};
+  // only "column / table does not exist" means the upgrade is missing; other errors surface later as usual
+  const isMissing = (r) =>
+    !!r.error && (["42703", "42P01", "PGRST205", "PGRST204"].includes(r.error.code) || /does not exist|could not find/i.test(r.error.message || ""));
+  for (const [table, cols] of Object.entries(taggedColumns("features"))) {
+    const missing = isMissing(await sb.from(table).select(cols.join(",")).limit(1));
+    OMB.caps[table] = !missing;
+    if (missing) dropTaggedFields("features", table);
+  }
+  // round 2 (20261209000000_round2.sql): new columns, change history, invoice numbers
+  let round2 = true;
+  for (const [table, cols] of Object.entries(taggedColumns("round2"))) {
+    if (isMissing(await sb.from(table).select(cols.join(",")).limit(1))) {
+      round2 = false;
+      dropTaggedFields("round2", table); // values then travel in "extra" and move into the columns when the migration runs
+    }
+  }
+  OMB.caps.round2 = round2;
+  OMB.caps.audit = !isMissing(await sb.from("audit_log").select("id").limit(1));
+  OMB.caps.invoices = !isMissing(await sb.from("invoice_numbers").select("invoice_key").limit(1));
   store = createCloudStore(sb, { report, status });
   OMB.db = store.db;
   await store.loadAll();
   store.startRealtime();
   return { mode: "cloud", me };
+}
+
+/** Change history (Owner only; RLS returns nothing to other roles). */
+async function auditList(limit = 200) {
+  const r = await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(limit);
+  if (r.error) throw r.error;
+  return r.data;
+}
+/** Issued invoice numbers: key '<site id>|YYYY-MM' -> number. */
+async function invoiceNumbers() {
+  const r = await sb.from("invoice_numbers").select("invoice_key,invoice_no").limit(10000);
+  if (r.error) throw r.error;
+  return Object.fromEntries(r.data.map((x) => [x.invoice_key, x.invoice_no]));
+}
+async function assignInvoiceNumbers(keys) {
+  const r = await sb.rpc("om_assign_invoice_numbers", { p_keys: keys });
+  if (r.error) throw r.error;
+  return Object.fromEntries(r.data.map((x) => [x.invoice_key, x.invoice_no]));
 }
 
 async function listProfiles() {
@@ -140,4 +180,7 @@ export const OMB = {
   setRole,
   updateName,
   importLocal: (local) => store.importLocal(local),
+  auditList,
+  invoiceNumbers,
+  assignInvoiceNumbers,
 };

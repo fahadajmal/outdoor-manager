@@ -23,7 +23,7 @@ export const state = {
   editingSite: null,
   reportClient: null,
   importMessage: "",
-  inventoryFilter: { c: "", v: "", k: "" },
+  inventoryFilter: { c: "", v: "", k: "", o: "" },
   packageDraft: { s: [], m: 0, n: 3, d: 0 },
   historyFilter: "all",
   currentMonthIndex: 0,
@@ -36,4 +36,25 @@ export const state = {
   armedAt: 0,
   rolePermissions: null,
   connectionStatus: "",
+  // newer database columns available (false until the features migration is applied)
+  caps: { siteStatus: true, proofReview: true, audit: false, invoices: false, round2: false },
+  inventoryView: "grid",
+  siteDetail: null,
+  detailMonth: null,
+  quick: null,
+  basketOpen: false,
+  basketDraft: { cl: "", m: 0, n: 1, d: 0 },
+  gridLimit: 24,
+  ptBooking: null,
+  ptDay: null,
+  mapSel: null,
+  mapStatus: "",
+  placing: null,
+  // round 2
+  invoiceNos: {}, // '<site id>|YYYY-MM' -> issued invoice number (database)
+  audit: null, // Owner's change history rows (null = not loaded)
+  auditStatus: "",
+  tableQ: {}, // per-table search text
+  bulk: [], // ids ticked for bulk actions on the lists
+  bookDraft: {},
 };

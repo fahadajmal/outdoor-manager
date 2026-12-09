@@ -55,6 +55,8 @@ export const ENTRY_TYPES = {
       ["imp", "daily_impressions", "numeric"],
       ["src", "traffic_source", "text"],
       ["perm", "permit_expiry", "date"],
+      // added by supabase/migrations/20261208000000_features.sql (4th item = migration tag)
+      ["st", "site_status", "text", "features"],
     ],
   },
   b: {
@@ -66,6 +68,12 @@ export const ENTRY_TYPES = {
       ["m", "start_month_index", "integer"],
       ["n", "months", "integer"],
       ["a", "monthly_amount", "numeric"],
+      // added by supabase/migrations/20261209000000_round2.sql (4th item = migration tag)
+      ["ag", "agency", "text", "round2"],
+      ["br", "brand", "text", "round2"],
+      ["sd", "start_date", "date", "round2"],
+      ["ed", "end_date", "date", "round2"],
+      ["foc", "foc_days", "integer", "round2"],
     ],
   },
   h: {
@@ -92,6 +100,12 @@ export const ENTRY_TYPES = {
       ["st", "status", "text"],
       ["dt", "quoted_on", "date"],
       ["why", "lost_reason", "text"],
+      // added by supabase/migrations/20261209000000_round2.sql (4th item = migration tag)
+      ["ag", "agency", "text", "round2"],
+      ["br", "brand", "text", "round2"],
+      ["sd", "start_date", "date", "round2"],
+      ["ed", "end_date", "date", "round2"],
+      ["foc", "foc_days", "integer", "round2"],
     ],
   },
   y: {
@@ -147,6 +161,13 @@ export const ENTRY_TYPES = {
       ["sh", "shift", "text"],
       ["note", "note", "text"],
       ["img", "photo_url", "text"],
+      // added by supabase/migrations/20261208000000_features.sql (4th item = migration tag)
+      ["ps", "status", "text", "features"],
+      ["vby", "verified_by", "uuid", "features"],
+      ["vat", "verified_at", "timestamptz", "features"],
+      ["rn", "review_note", "text", "features"],
+      ["by", "uploader_name", "text", "features"],
+      ["up", "uploaded_at", "timestamptz", "features"],
     ],
   },
   l: {
@@ -196,8 +217,26 @@ export const SETTINGS_SCHEMA = {
     ["permits", "permits", "object"],
     ["inv", "site_info", "object"],
     ["sx", "site_overrides", "object"],
+    // added by supabase/migrations/20261209000000_round2.sql
+    ["fy", "fiscal_year_start", "integer", "round2"],
   ],
 };
+
+/**
+ * Columns added by a later migration carry a tag as 4th item. When the
+ * database has not had that migration yet, the app drops those fields from the
+ * mapping (they then travel in "extra", or the UI hides them).
+ */
+const ALL_SCHEMAS = () => [...Object.values(ENTRY_TYPES), CLIENT_SCHEMA, SETTINGS_SCHEMA];
+export const taggedColumns = (tag) =>
+  Object.fromEntries(
+    ALL_SCHEMAS()
+      .map((d) => [d.table, d.fields.filter((f) => f[3] === tag).map((f) => f[1])])
+      .filter(([, c]) => c.length),
+  );
+export function dropTaggedFields(tag, table) {
+  for (const d of ALL_SCHEMAS()) if (!table || d.table === table) d.fields = d.fields.filter((f) => f[3] !== tag);
+}
 
 export const TABLE_TO_TYPE = Object.fromEntries(Object.entries(ENTRY_TYPES).map(([t, d]) => [d.table, t]));
 export const ENTRY_TABLES = Object.values(ENTRY_TYPES).map((d) => d.table);

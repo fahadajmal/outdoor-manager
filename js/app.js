@@ -4,15 +4,18 @@ import { showWarning } from "./data/actions.js";
 import { state } from "./state.js";
 import { installEventHandlers } from "./ui/events.js";
 import { installShellHandlers } from "./ui/shell.js";
+import { installFeatureHandlers } from "./ui/feature-events.js";
 import { render } from "./ui/render.js";
-import { $ } from "./utils/dom.js";
+import { $, readLocal } from "./utils/dom.js";
 import { escapeHtml } from "./utils/format.js";
 import { OMB } from "./backend/index.js";
 
 applyStart();
+state.inventoryView = ["grid", "table", "cal"].includes(readLocal("om-inv-view", "")) ? readLocal("om-inv-view", "") : "grid";
 
 installEventHandlers();
 installShellHandlers(() => render());
+installFeatureHandlers(() => render());
 
 try {
   state.localData = JSON.parse(localStorage.getItem("om-local") || "null");
@@ -51,6 +54,15 @@ window.addEventListener("omb-status", (e) => {
   state.assets = OMB.assets;
   state.db = OMB.db;
   state.currentUser = r.me;
+  const caps = OMB.caps || {};
+  state.caps = { siteStatus: caps.sites !== false, proofReview: caps.field_proofs !== false, audit: caps.audit === true, invoices: caps.invoices === true, round2: caps.round2 === true };
+  if (state.caps.invoices)
+    OMB.invoiceNumbers()
+      .then((m) => {
+        state.invoiceNos = m;
+        render();
+      })
+      .catch(() => {});
   state.db.collection("entries").onSnapshot(
     (q) => {
       state.entries = q.docs.map((d) => ({ id: d.id, ...d.data() }));

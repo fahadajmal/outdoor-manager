@@ -17,6 +17,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENTRY_TYPES, CLIENT_SCHEMA, SETTINGS_SCHEMA, PG_TYPES } from '../js/backend/record-schema.js';
 
+// Columns tagged with a later migration (4th item) live in that migration, not in these generated files.
+for (const d of Object.values(ENTRY_TYPES)) d.fields = d.fields.filter((f) => !f[3]);
+SETTINGS_SCHEMA.fields = SETTINGS_SCHEMA.fields.filter((f) => !f[3]);
+CLIENT_SCHEMA.fields = CLIENT_SCHEMA.fields.filter((f) => !f[3]);
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text.replace(/[ \t]+\n/g, '\n')); console.log('wrote', rel); };
 const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'";

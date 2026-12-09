@@ -7,7 +7,7 @@ import { hasBookingClash, siteById, siteInfo, siteName } from "../core/sites.js"
 import {
   addEntry,
   addRecord,
-  confirmArmed,
+  deleteEntry,
   logActivity,
   saveClientField,
   showWarning,
@@ -18,8 +18,13 @@ import { importWorkbook } from "../data/importers.js";
 import { state } from "../state.js";
 import { render } from "./render.js";
 import { $, writeLocal } from "../utils/dom.js";
-import { formatMillions, sum, toCsv } from "../utils/format.js";
+import { sum, toCsv } from "../utils/format.js";
 import { OMB } from "../backend/index.js";
+import { confirmDelete, describeRecord } from "./dialog.js";
+import { applySearch } from "./lists.js";
+import { monthsFromDates } from "../core/bookings.js";
+import { moveFirstMonth } from "../data/actions.js";
+import { backupCsv, recordsCsv } from "../data/backup.js";
 
 async function handleClick(e) {
   const b = e.target.closest("button");
@@ -118,25 +123,57 @@ async function handleClick(e) {
     const ok = state.selectedSites.filter((id) => !state.entries.some((e) => e.s === id && e.t !== "l")),
       blocked = state.selectedSites.filter((id) => !ok.includes(id));
     if (!ok.length) return showWarning("None can be deleted: all selected sites have linked records.");
-    if (!confirmArmed("bkd" + ok.join()))
-      return showWarning(
-        'Click "Delete selected" again to confirm deleting ' +
-          ok.length +
-          " site(s)" +
-          (blocked.length ? " (" + blocked.length + " skipped: they have linked records)" : "") +
-          ".",
-      );
+    if (
+      !(await confirmDelete(
+        "Delete " + ok.length + " site" + (ok.length > 1 ? "s" : "") + "?",
+        { detail: ok.map(siteName).join(", ") + (blocked.length ? ". " + blocked.length + " skipped: they have linked records." : ".") },
+      ))
+    )
+      return;
     const names = ok.map(siteName).join(", ");
-    for (const id of ok) {
-      if (state.db && !id.startsWith("loc_"))
-        try {
-          await state.db.collection("entries").doc(id).delete();
-        } catch (e) {}
-      else state.entries = state.entries.filter((x) => x.id !== id);
-    }
+    for (const id of ok) await deleteEntry(id, { log: false });
     logActivity("Deleted sites: " + names);
     state.selectedSites = state.selectedSites.filter((id) => !ok.includes(id));
     state.warning = blocked.length ? blocked.length + " site(s) kept: they have linked records." : "";
+    render();
+  } else if (b.dataset.ombulk) {
+    const sec = b.closest("section"),
+      ids = sec ? [...sec.querySelectorAll("input[data-omsel]:checked")].map((i) => i.dataset.omsel) : [];
+    if (b.dataset.ombulk === "clr" || !ids.length) {
+      state.bulk = state.bulk.filter((id) => !ids.includes(id));
+      return render();
+    }
+    const recs = ids.map((id) => state.entries.find((x) => x.id === id)).filter(Boolean);
+    if (b.dataset.ombulk === "csv") {
+      try {
+        await state.downloads.save({ filename: "outdoor-manager-selected-" + today + ".csv", data: recordsCsv(recs) });
+      } catch (e) {
+        showWarning("Download failed.");
+      }
+      return;
+    }
+    if (
+      !(await confirmDelete("Delete " + recs.length + " record" + (recs.length > 1 ? "s" : "") + "?", {
+        detail: recs.slice(0, 8).map(describeRecord).join("; ") + (recs.length > 8 ? "; and " + (recs.length - 8) + " more" : "") + ". This cannot be undone.",
+      }))
+    )
+      return;
+    let ok = 0;
+    for (const r of recs) if (await deleteEntry(r.id, { log: false })) ok++;
+    logActivity("Deleted " + ok + " records in one go: " + recs.slice(0, 20).map(describeRecord).join("; "));
+    state.bulk = state.bulk.filter((id) => !ids.includes(id));
+    state.warning = ok < recs.length ? ok + " of " + recs.length + " deleted; the others were refused (see the message above)." : "";
+    render();
+  } else if (b.dataset.bkcsv !== undefined) {
+    try {
+      await state.downloads.save({ filename: "outdoor-manager-backup-" + today + ".csv", data: backupCsv() });
+      logActivity("Exported a full backup (CSV)");
+    } catch (e) {
+      showWarning("Download failed.");
+    }
+  } else if (b.dataset.omaud !== undefined) {
+    state.audit = null;
+    state.auditStatus = "";
     render();
   } else if (b.dataset.bkp !== undefined) {
     try {
@@ -164,18 +201,11 @@ async function handleClick(e) {
           used +
           " linked record(s) (bookings, holds, expenses, payments or proof). Delete those first.",
       );
-    if (!confirmArmed("sd" + id)) return showWarning("Click ✕ again to confirm deleting " + siteName(id) + ".");
+    if (!(await confirmDelete("Delete the site " + siteName(id) + "?"))) return;
     logActivity("Deleted site " + siteName(id));
     if (s0)
       await updateSettings({ sx: { ...state.settings.sx, [id]: { ...(state.settings.sx[id] || {}), del: true } } });
-    else if (state.db && !id.startsWith("loc_"))
-      try {
-        await state.db.collection("entries").doc(id).delete();
-      } catch (e) {}
-    else {
-      state.entries = state.entries.filter((x) => x.id !== id);
-      render();
-    }
+    else await deleteEntry(id, { log: false });
   } else if (b.dataset.sv) {
     const n = $("#sn").value.trim();
     if (!n) return showWarning("Enter a site name.");
@@ -185,6 +215,18 @@ async function handleClick(e) {
       rt = +$("#srt").value || 0,
       c2 = $("#scl").value.trim() || "-";
     if (mc < 0 || rt < 0) return showWarning("Monthly cost and rate cannot be negative.");
+    const la = $("#slat") ? $("#slat").value.trim() : "",
+      lo = $("#slng") ? $("#slng").value.trim() : "";
+    if ((la === "") !== (lo === "")) return showWarning("Enter both latitude and longitude, or leave both empty.");
+    if (la !== "" && !(+la >= -90 && +la <= 90 && +lo >= -180 && +lo <= 180 && (+la || +lo)))
+      return showWarning("Latitude must be between -90 and 90 and longitude between -180 and 180.");
+    const geo = la === "" ? { lat: undefined, lng: undefined } : { lat: +(+la).toFixed(6), lng: +(+lo).toFixed(6) };
+    if ($("#sst")) geo.st = $("#sst").value || undefined;
+    const own = $("#sown") ? $("#sown").value : "Own",
+      vendor = $("#sven") ? $("#sven").value.trim() : "";
+    if (own === "Vendor" && !vendor) return showWarning("Enter the vendor (media owner) for a vendor site.");
+    geo.own = own;
+    geo.vendor = vendor || undefined;
     if (state.sites.some((x) => x.n.trim().toLowerCase() === n.toLowerCase() && x.id !== state.editingSite))
       return showWarning('A site named "' + n + '" already exists.');
     state.warning = "";
@@ -199,14 +241,15 @@ async function handleClick(e) {
         });
       } else {
         const q = state.entries.find((x) => x.id === state.editingSite);
-        if (q) await updateEntry(q, { n, sz, sh, mc, rate: rt, cl: c2 });
+        if (q) await updateEntry(q, { n, sz, sh, mc, rate: rt, cl: c2, ...geo });
         await updateSettings({ rates: { ...state.settings.rates, [state.editingSite]: rt } });
       }
       logActivity("Edited site " + n);
       state.editingSite = null;
       render();
     } else {
-      await addEntry({ t: "s", n, sz, sh, mc, rate: rt, cl: c2 });
+      const extra = Object.fromEntries(Object.entries(geo).filter(([, v]) => v !== undefined));
+      await addEntry({ t: "s", n, sz, sh, mc, rate: rt, cl: c2, ...extra });
       logActivity("Added site " + n);
     }
   } else if (b.dataset.imp) {
@@ -245,8 +288,8 @@ async function handleClick(e) {
   } else if (b.dataset.win) {
     const q = state.entries.find((e) => e.id === b.dataset.win);
     if (!q || q.st === "Won") return;
-    const bad = q.ss.filter((id) => hasBookingClash(id, q.m, q.n));
-    if (bad.length) return showWarning("Not won: already booked in those months - " + bad.map(siteName).join(", "));
+    const bad = q.ss.filter((id) => hasBookingClash(id, q.m, q.n, { sd: q.sd, ed: q.ed }));
+    if (bad.length) return showWarning("Not won: already booked in that period - " + bad.map(siteName).join(", "));
     state.warning = "";
     for (const id of q.ss) {
       const o = {
@@ -257,13 +300,8 @@ async function handleClick(e) {
         n: q.n,
         a: Math.round((state.settings.rates[id] ?? siteById(id).rate) * (1 - q.d / 100)),
       };
-      if (state.db)
-        try {
-          await state.db.collection("entries").add(o);
-        } catch (e) {
-          state.entries.push({ ...o, id: "loc_" + Math.random() });
-        }
-      else state.entries.push({ ...o, id: "loc_" + Math.random() });
+      for (const k of ["ag", "br", "sd", "ed", "foc"]) if (q[k] !== undefined && q[k] !== "") o[k] = q[k];
+      if (!(await addEntry(o))) return;
     }
     await updateEntry(q, { st: "Won" });
     render();
@@ -284,52 +322,13 @@ async function handleClick(e) {
     const x = buildInvoices(calc()).find((i) => i.key === b.dataset.pay);
     if (!x) return;
     if (x.paid) {
-      if (state.db && !x.pid.startsWith("loc_"))
-        try {
-          await state.db.collection("entries").doc(x.pid).delete();
-        } catch (e) {}
-      else {
-        state.entries = state.entries.filter((e) => e.id !== x.pid);
-        render();
-      }
-    } else {
-      const o = { t: "i", k: x.key, d: today };
-      if (state.db)
-        try {
-          await state.db.collection("entries").add(o);
-        } catch (e) {
-          state.entries.push({ ...o, id: "loc_" + Date.now() + Math.random().toString(36).slice(2, 7) });
-          render();
-        }
-      else {
-        state.entries.push({ ...o, id: "loc_" + Date.now() + Math.random().toString(36).slice(2, 7) });
-        render();
-      }
-    }
+      await deleteEntry(x.pid, { log: false });
+    } else await addEntry({ t: "i", k: x.key, d: today });
   } else if (b.dataset.del) {
-    const id = b.dataset.del;
-    if (!confirmArmed("del" + id)) return showWarning("Click ✕ again to confirm the delete.");
-    const dr = state.entries.find((x) => x.id === id);
-    logActivity(
-      "Deleted " +
-        (dr
-          ? ({ b: "booking", x: "expense" }[dr.t] || dr.t) +
-            " " +
-            (dr.s ? siteName(dr.s) : "") +
-            " " +
-            (dr.cl || dr.cat || "") +
-            " " +
-            (dr.a != null ? formatMillions(dr.a) : "")
-          : "a record"),
-    );
-    if (state.db && !id.startsWith("loc_"))
-      try {
-        await state.db.collection("entries").doc(id).delete();
-      } catch (e) {}
-    else {
-      state.entries = state.entries.filter((x) => x.id !== id);
-      render();
-    }
+    const id = b.dataset.del,
+      dr = state.entries.find((x) => x.id === id);
+    if (!(await confirmDelete(dr ? "Delete this " + describeRecord(dr) + "?" : "Delete this record?"))) return;
+    await deleteEntry(id);
   }
 }
 
@@ -352,14 +351,37 @@ async function handleChange(e) {
       v = Math.floor(+v);
       if (!(v >= 1) || q.m + v > 9)
         return showWarning("Months must be between 1 and " + (9 - q.m) + " for this start month.");
-      if (state.entries.some((x) => x !== q && x.t === "b" && x.s === q.s && q.m < x.m + x.n && x.m < q.m + v))
-        return showWarning("Not changed: it would overlap another booking of this site.");
     } else {
       v = +v;
       if (!(v > 0) || v > 1e10) return showWarning("Enter an amount above 0 (PKR).");
     }
     state.warning = "";
-    await updateEntry(q, { [fld]: v });
+    const p = { [fld]: v };
+    if (fld === "n" && q.sd) Object.assign(p, { sd: undefined, ed: undefined, foc: undefined }); // months now define the period
+    if (!(await updateEntry(q, p))) render();
+    return;
+  }
+  if (t.dataset.ef) return inlineEdit(t);
+  if (t.dataset.omsel) {
+    state.bulk = t.checked ? [...new Set([...state.bulk, t.dataset.omsel])] : state.bulk.filter((x) => x !== t.dataset.omsel);
+    render();
+    return;
+  }
+  if (t.dataset.omsa) {
+    const sec = t.closest("section"),
+      vis = sec ? [...sec.querySelectorAll("input[data-omsel]")].filter((i) => !i.closest("tr").hidden).map((i) => i.dataset.omsel) : [];
+    state.bulk = t.checked ? [...new Set([...state.bulk, ...vis])] : state.bulk.filter((x) => !vis.includes(x));
+    render();
+    return;
+  }
+  if (t.dataset.cfs !== undefined) {
+    const msg = await moveFirstMonth(t.value);
+    if (msg) showWarning(msg);
+    else render();
+    return;
+  }
+  if (t.dataset.cfy !== undefined) {
+    updateSettings({ fy: +t.value });
     return;
   }
   if (t.dataset.sel) {
@@ -433,6 +455,7 @@ async function handleChange(e) {
       state.packageDraft.s = t.checked
         ? [...state.packageDraft.s, t.value]
         : state.packageDraft.s.filter((x) => x !== t.value);
+    else if (["ag", "br", "sd", "ed"].includes(w)) state.packageDraft[w] = t.value.trim();
     else state.packageDraft[w] = Math.max(0, +t.value || 0);
     render();
   } else if (t.dataset.cf)
@@ -455,7 +478,63 @@ async function handleChange(e) {
   }
 }
 
+/** Generic inline edit: <input data-ef="<id>" data-f="<key>" data-k="text|num|int|date"> */
+const PRICE_KEYS = ["d", "n", "sd", "ed", "foc"];
+async function inlineEdit(t) {
+  const q = state.entries.find((x) => x.id === t.dataset.ef);
+  if (!q) return;
+  const f = t.dataset.f,
+    kind = t.dataset.k || "text",
+    raw = t.value;
+  let v;
+  if (kind === "num") v = raw === "" ? undefined : +raw;
+  else if (kind === "int") v = raw === "" ? undefined : Math.floor(+raw);
+  else if (kind === "date") v = raw || undefined;
+  else v = raw.trim();
+  if (t.dataset.req && (v === undefined || v === "")) {
+    showWarning("This field cannot be empty.");
+    return render();
+  }
+  const p = { [f]: v };
+  if (f === "sd" || f === "ed") {
+    if (v === undefined) Object.assign(p, { sd: undefined, ed: undefined, foc: undefined });
+    else {
+      const sd = f === "sd" ? v : q.sd,
+        ed = f === "ed" ? v : q.ed;
+      if (!sd || !ed) {
+        // the first of the two dates: take the other one from the booked months
+        const span = { sd: sd || v, ed: ed || v };
+        Object.assign(p, span);
+      }
+      const s2 = p.sd || q.sd,
+        e2 = p.ed || q.ed;
+      if (s2 && e2 && e2 >= s2) Object.assign(p, monthsFromDates(s2, e2));
+    }
+  }
+  if (q.t === "q" && PRICE_KEYS.includes(f)) {
+    const n2 = { ...q, ...p },
+      list = n2.ss.reduce((a, id) => a + (state.settings.rates[id] ?? siteById(id).rate) * n2.n, 0),
+      sp = n2.sd && n2.ed ? Math.round((new Date(n2.ed) - new Date(n2.sd)) / 864e5) + 1 : n2.n * 30,
+      foc = +n2.foc > 0 && sp > 0 ? Math.min(1, +n2.foc / sp) : 0;
+    p.price = Math.round(list * (1 - (+n2.d || 0) / 100) * (1 - foc));
+  }
+  state.warning = "";
+  if (!(await updateEntry(q, p))) render();
+}
+
 export function installEventHandlers() {
   document.addEventListener("click", handleClick);
   document.addEventListener("change", handleChange);
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (!t.dataset || !t.dataset.omtq) return;
+    state.tableQ[t.dataset.omtq] = t.value;
+    const tb = t.closest("section") && t.closest("section").querySelector("table");
+    if (!t.value.trim()) {
+      // back to normal paging (keeps focus in the box)
+      render();
+      const again = document.querySelector(`input[data-omtq="${CSS.escape(t.dataset.omtq)}"]`);
+      if (again) again.focus();
+    } else if (tb) applySearch(tb, t.value);
+  });
 }
