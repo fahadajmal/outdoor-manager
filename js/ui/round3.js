@@ -77,6 +77,7 @@ export function remindersCentre(k) {
   }${hidden.length ? `<details><summary>Snoozed and dismissed (${hidden.length})</summary><ul class="rems">${hidden.map((r) => remItem(r, true)).join("")}</ul></details>` : ""}${settings}<p class="note">Worked out from the data on every change: nothing is emailed. Snooze and dismiss are per person, in this browser.${round3On() ? "" : " Permits, vendor rent from contracts and work orders appear once the round 3 database upgrade is applied."}</p></section>`;
 }
 export function dashboardReminders(k) {
+  if (state.remOpen) return ""; // the full centre is open above
   const { shown } = reminders(k);
   const top = shown.slice(0, 6);
   return `<section class="remp"><div class="f" style="justify-content:space-between"><h2>${icon("bell", "ic sm")} Reminders</h2><button type="button" class="btn-ghost sm" data-r3bell="open">View all (${shown.length})</button></div>${

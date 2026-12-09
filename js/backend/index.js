@@ -125,7 +125,11 @@ async function boot() {
   OMB.caps.invoices = !isMissing(await sb.from("invoice_numbers").select("invoice_key").limit(1));
   // round 3 (20261210000000_round3.sql): permits, vendor contracts, rent payments, work orders
   let round3 = true;
-  for (const [, d] of taggedTypes("round3")) if (isMissing(await sb.from(d.table).select("id").limit(1))) round3 = false;
+  for (const [, d] of taggedTypes("round3"))
+    if (isMissing(await sb.from(d.table).select("id").limit(1))) {
+      round3 = false;
+      break;
+    }
   OMB.caps.round3 = round3;
   if (!round3) dropEntryTypes("round3"); // the tabs and their reminders are hidden
   store = createCloudStore(sb, { report, status });
