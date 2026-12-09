@@ -123,8 +123,8 @@ function contractsSection() {
   if (c0) {
     const sch = rentSchedule(c0);
     ledger = `<section class="ledger"><h2>Rent log: ${e(siteName(c0.s))}${c0.ven ? " · " + e(c0.ven) : ""}</h2><div class="row"><div class="k"><small>Due to date</small><b>${formatNumber(sch.due)}</b></div><div class="k"><small>Paid</small><b>${formatNumber(sch.paid)}</b></div><div class="k"><small>Balance</small><b class="${sch.bal > 0 ? "neg" : "pos"}">${formatNumber(sch.bal)}</b></div><div class="k"><small>Current rent</small><b>${formatNumber(currentRent(c0))}</b></div></div>${
-      roleCan("z")
-        ? `<div class="f"><label>Paid on<input id="zpd" type="date" value="${today}"></label><label>Amount (PKR)<input id="zpa" type="number" min="1" step="1000" value="${sch.next ? sch.next.bal : ""}" style="width:120px"></label><label>For period due<select id="zpdue">${sch.rows.filter((r) => r.bal > 0).map((r) => `<option value="${r.due}">${fmtDay(r.due)} (${formatNumber(r.bal)})</option>`).join("")}<option value="">Not specified</option></select></label><label>Reference<input id="zpr" placeholder="Cheque / transfer no."></label><button class="btn" data-r3add="z" data-c="${e(c0.id)}">Log payment</button></div>`
+      roleCan("g")
+        ? `<div class="f"><label>Paid on<input id="zpd" type="date" value="${today}"></label><label>Amount (PKR)<input id="zpa" type="number" min="1" step="1000" value="${sch.next ? sch.next.bal : ""}" style="width:120px"></label><label>For period due<select id="zpdue">${sch.rows.filter((r) => r.bal > 0).map((r) => `<option value="${r.due}">${fmtDay(r.due)} (${formatNumber(r.bal)})</option>`).join("")}<option value="">Not specified</option></select></label><label>Reference<input id="zpr" placeholder="Cheque / transfer no."></label><button class="btn" data-r3add="g" data-c="${e(c0.id)}">Log payment</button></div>`
         : ""
     }<div class="dgrid"><div class="sc"><table><thead><tr><th>Due</th><th>Rent due</th><th>Paid</th><th>Status</th></tr></thead><tbody>${
       sch.rows
@@ -136,7 +136,7 @@ function contractsSection() {
       sch.payments
         .slice()
         .reverse()
-        .map((p) => `<tr><td>${fmtDay(p.d)}</td><td class="num">${formatNumber(p.a)}</td><td>${p.due ? fmtDay(p.due) : "-"}</td><td>${e(p.ref || "")}</td><td>${roleCan("z") ? `<button class="x" data-del="${e(p.id)}" aria-label="Delete rent payment">✕</button>` : ""}</td></tr>`)
+        .map((p) => `<tr><td>${fmtDay(p.d)}</td><td class="num">${formatNumber(p.a)}</td><td>${p.due ? fmtDay(p.due) : "-"}</td><td>${e(p.ref || "")}</td><td>${roleCan("g") ? `<button class="x" data-del="${e(p.id)}" aria-label="Delete rent payment">✕</button>` : ""}</td></tr>`)
         .join("") || '<tr><td colspan="5" class="note">No payments logged.</td></tr>'
     }</tbody></table></div></div><p class="note">Payments are applied to the oldest unpaid period first. Rent rises by the escalation % after every escalation interval from the start date.</p></section>`;
   }
@@ -283,7 +283,7 @@ async function addRound3(t, b) {
   } else if (t === "v") {
     o = { t, s: val("#vcs"), ven: val("#vcv") || siteById(val("#vcs")).ven || undefined, sd: val("#vcsd") || undefined, ed: val("#vced") || undefined, rent: val("#vcr") === "" ? undefined : +val("#vcr"), fq: val("#vcf") || "Monthly", esc: val("#vce") === "" ? undefined : +val("#vce"), escm: val("#vcem") === "" ? undefined : Math.floor(+val("#vcem")) };
     if ($("#vcdoc") && $("#vcdoc").files.length) o.doc = (await upload($("#vcdoc"), true)) || undefined;
-  } else if (t === "z") {
+  } else if (t === "g") {
     const c = state.entries.find((x) => x.t === "v" && x.id === b.dataset.c);
     if (!c) return;
     o = { t, c: c.id, s: c.s, d: val("#zpd") || undefined, a: val("#zpa") === "" ? undefined : +val("#zpa"), due: val("#zpdue") || undefined, ref: val("#zpr") || undefined };
@@ -299,7 +299,7 @@ async function addRound3(t, b) {
   Object.keys(o).forEach((k) => o[k] === undefined && delete o[k]);
   if (await addEntry(o)) {
     state.warning = "";
-    logActivity("Added " + { k: "permit", v: "vendor contract", z: "rent payment", w: "work order" }[t] + " for " + siteName(o.s));
+    logActivity("Added " + { k: "permit", v: "vendor contract", g: "rent payment", w: "work order" }[t] + " for " + siteName(o.s));
   }
 }
 

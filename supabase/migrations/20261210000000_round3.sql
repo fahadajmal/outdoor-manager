@@ -9,7 +9,7 @@
 --                            start / expiry, fee, document link, note
 --   vendor_contracts  ('v')  lease for a vendor / JV site: vendor, term, rent amount and
 --                            frequency, escalation % every N months, document, note
---   rent_payments     ('z')  rent paid against a contract: due date it settles, paid on,
+--   rent_payments     ('g')  rent paid against a contract: due date it settles, paid on,
 --                            amount, reference
 --   work_orders       ('w')  flex change / repair / install / inspection: site, title,
 --                            assignee (a Field user), due date, status, notes,
@@ -342,7 +342,7 @@ begin
   revoke execute on function backups.restore_snapshot(bigint, text[]) from public, anon, authenticated;
   revoke execute on function backups.restore_snapshot_base(bigint, text[]) from public, anon, authenticated;
 
-  -- the app's "Download backup" file: entries with t = k / v / z / w go to the new tables
+  -- the app's "Download backup" file: entries with t = k / v / g / w go to the new tables
   create or replace function backups.restore_app_backup(p_backup jsonb)
   returns jsonb language plpgsql security definer set search_path = '' as $f$
   declare
@@ -350,7 +350,7 @@ begin
     v_map jsonb := '{
       "k": {"table": "permits", "cols": {"s":"site_id","kind":"kind","no":"permit_no","auth":"authority","sd":"start_date","ed":"expiry_date","fee":"fee","doc":"document_url","note":"note"}},
       "v": {"table": "vendor_contracts", "cols": {"s":"site_id","ven":"vendor","sd":"start_date","ed":"end_date","rent":"rent_amount","fq":"rent_frequency","esc":"escalation_pct","escm":"escalation_every_months","doc":"document_url","note":"note"}},
-      "z": {"table": "rent_payments", "cols": {"c":"contract_id","s":"site_id","due":"due_on","d":"paid_on","a":"amount","ref":"reference","note":"note"}},
+      "g": {"table": "rent_payments", "cols": {"c":"contract_id","s":"site_id","due":"due_on","d":"paid_on","a":"amount","ref":"reference","note":"note"}},
       "w": {"table": "work_orders", "cols": {"s":"site_id","kind":"kind","ti":"title","to":"assignee_id","ton":"assignee_name","due":"due_date","st":"status","note":"notes","bf":"before_url","af":"after_url","done":"done_at"}}
     }'::jsonb;
   begin
@@ -358,7 +358,7 @@ begin
     -- rent payments / work orders first: nothing references them
     delete from public.rent_payments; delete from public.work_orders;
     delete from public.permits; delete from public.vendor_contracts;
-    for e in select x from jsonb_array_elements(p_backup -> 'entries') x where x ->> 't' in ('k','v','z','w') loop
+    for e in select x from jsonb_array_elements(p_backup -> 'entries') x where x ->> 't' in ('k','v','g','w') loop
       m := v_map -> (e ->> 't');
       v_row := jsonb_build_object('id', coalesce(e ->> 'id', gen_random_uuid()::text));
       v_extra := '{}'::jsonb;

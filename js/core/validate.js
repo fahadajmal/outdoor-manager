@@ -35,7 +35,7 @@ function validateRound3(o) {
       if (!blank(o.esc) && !(+o.esc >= 0 && +o.esc <= 100)) return "Contract: escalation must be between 0 and 100%.";
       if (!blank(o.escm) && !(Number.isInteger(+o.escm) && +o.escm >= 1)) return "Contract: escalation interval must be at least 1 month.";
       break;
-    case "z":
+    case "g":
       if (blank(o.c)) return "Rent payment: choose the contract.";
       if (!isDate(o.d)) return "Rent payment: enter the payment date.";
       if (!(+o.a > 0)) return "Rent payment: the amount must be more than 0.";
@@ -51,7 +51,7 @@ function validateRound3(o) {
 }
 
 export function validateRecord(o) {
-  if (o && "kvzw".includes(o.t) && o.t) return validateRound3(o);
+  if (o && "kvgw".includes(o.t) && o.t) return validateRound3(o);
   const L = LABEL[o && o.t];
   if (!L) return "";
   for (const k of ["a", "amt", "price", "rec", "rate", "min", "mc"]) {

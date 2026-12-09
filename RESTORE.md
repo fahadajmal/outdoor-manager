@@ -90,6 +90,9 @@ Latitude / longitude stay. Running the migration again later moves the values ba
 
 ## Undo the round-2 migration (change history, checks, invoice numbers, agency / brand / dates / FOC)
 
+Undo migrations newest first: if the round-3 migration is installed, run its rollback (below)
+before this one, because the round-3 tables use the round-2 change-history trigger.
+
 Take a backup first (Reports -> Backup). Then run
 `supabase/rollback/20261209000000_round2_down.sql` in the SQL Editor. It copies agency, brand,
 start / end dates and FOC days of bookings and quotes, and the financial-year month, back into

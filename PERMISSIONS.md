@@ -25,7 +25,7 @@ R = read, W = create / edit / delete, A = create only (append), - = nothing.
 | `profiles` | Users | R/W all; only one who changes roles | own row: R, edit name | own row: R, edit name | own row: R, edit name | own row: R, edit name | - |
 | `permits` (k) - round 3 | Permits & leases | W | W | R | W | - | - |
 | `vendor_contracts` (v) - round 3 | Permits & leases | W | R | - | W | - | - |
-| `rent_payments` (z) - round 3 | Permits & leases (rent log) | W | R | - | W | - | - |
+| `rent_payments` (g) - round 3 | Permits & leases (rent log) | W | R | - | W | - | - |
 | `work_orders` (w) - round 3 | Work orders | W | W | own orders: R, edit status / notes / photos | R | - | - |
 | Storage `docs` (upload) - round 3 | Permits & leases | any folder, manage all | own folder | - | own folder | - | - |
 | Storage `photos` (upload) | Field proof, Inventory | any folder, manage all | own folder | own folder | own folder | - | - |

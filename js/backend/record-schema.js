@@ -214,7 +214,7 @@ export const ENTRY_TYPES = {
       ["note", "note", "text"],
     ],
   },
-  z: {
+  g: {
     table: "rent_payments",
     label: "rent payment",
     tag: "round3",

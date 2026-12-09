@@ -175,7 +175,7 @@ migration) adds four tables with row-level security, input checks, change histor
   expiry, fee, document. Every member reads; Owner, Sales and Accounts write.
 * `vendor_contracts` (v): lease of a vendor / JV site: vendor, term, rent and frequency
   (monthly / quarterly / half-yearly / yearly), escalation % every N months, document.
-  `rent_payments` (z): rent paid against a contract. Owner, Sales, Accounts read; Owner and
+  `rent_payments` (g): rent paid against a contract. Owner, Sales, Accounts read; Owner and
   Accounts write. Field sees neither.
 * `work_orders` (w): flex change / repair / install / inspection with site, title, assignee
   (a Field user), due date, status (Open / In progress / Done / Cancelled), notes, before /

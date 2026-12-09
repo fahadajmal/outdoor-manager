@@ -64,7 +64,7 @@ export function rentSchedule(c, until = addDays(today, 92)) {
     if ((c.ed && due > c.ed) || due > until) break;
     rows.push({ due, amt: Math.round((+c.rent || 0) * Math.pow(1 + esc / 100, Math.floor((i * per) / escm))), paidAmt: 0 });
   }
-  const payments = state.entries.filter((x) => x.t === "z" && x.c === c.id).sort((a, b) => String(a.d).localeCompare(String(b.d)));
+  const payments = state.entries.filter((x) => x.t === "g" && x.c === c.id).sort((a, b) => String(a.d).localeCompare(String(b.d)));
   let pool = payments.reduce((a, p) => a + (+p.a || 0), 0);
   const paid = pool;
   rows.forEach((r) => {
