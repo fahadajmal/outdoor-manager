@@ -163,13 +163,18 @@ drop policy if exists work_orders_delete on public.work_orders;
 create policy work_orders_delete on public.work_orders for delete to authenticated
   using ( (select private.r3_role_in(array['Owner','Sales'])) );
 
--- Work-order bookkeeping and the Field user's limits. SECURITY DEFINER so it can
--- read the assignee's profile name; the role checks use auth.uid().
+-- Work-order bookkeeping and the Field user's limits. SECURITY INVOKER so
+-- current_user tells API calls ('authenticated') from the SQL editor / restore
+-- functions (skipped); the profile name comes from a SECURITY DEFINER helper.
+create or replace function private.r3_profile_name(p_id uuid)
+returns text language sql stable security definer set search_path = '' as $$
+  select coalesce(nullif(p.name, ''), split_part(p.email, '@', 1)) from public.profiles p where p.id = p_id
+$$;
 create or replace function private.work_order_guard()
-returns trigger language plpgsql security definer set search_path = '' as $$
-declare v_role text := (select role from public.profiles where id = (select auth.uid()));
+returns trigger language plpgsql set search_path = '' as $$
+declare v_api boolean := current_user = 'authenticated';
 begin
-  if tg_op = 'UPDATE' and v_role = 'Field' and current_user = 'authenticated' then
+  if v_api and tg_op = 'UPDATE' and (select private.app_role()) = 'Field' then
     if new.site_id is distinct from old.site_id or new.kind is distinct from old.kind
        or new.title is distinct from old.title or new.assignee_id is distinct from old.assignee_id
        or new.due_date is distinct from old.due_date then
@@ -180,8 +185,10 @@ begin
     end if;
     new.extra := old.extra;
   end if;
-  new.assignee_name := case when new.assignee_id is null then null else
-    (select coalesce(nullif(p.name, ''), split_part(p.email, '@', 1)) from public.profiles p where p.id = new.assignee_id) end;
+  new.assignee_name := case when new.assignee_id is null then
+    case when v_api then null else new.assignee_name end
+    else coalesce(private.r3_profile_name(new.assignee_id), new.assignee_name) end;
+  if not v_api then return new; end if;  -- restore / SQL editor: keep done_at as given
   if new.status = 'Done' then
     new.done_at := case when tg_op = 'UPDATE' and old.status = 'Done' and old.done_at is not null then old.done_at else now() end;
   else
@@ -189,7 +196,6 @@ begin
   end if;
   return new;
 end $$;
-revoke execute on function private.work_order_guard() from public, anon, authenticated;
 drop trigger if exists work_orders_guard on public.work_orders;
 create trigger work_orders_guard before insert or update on public.work_orders for each row execute function private.work_order_guard();
 
@@ -345,7 +351,7 @@ begin
       "k": {"table": "permits", "cols": {"s":"site_id","kind":"kind","no":"permit_no","auth":"authority","sd":"start_date","ed":"expiry_date","fee":"fee","doc":"document_url","note":"note"}},
       "v": {"table": "vendor_contracts", "cols": {"s":"site_id","ven":"vendor","sd":"start_date","ed":"end_date","rent":"rent_amount","fq":"rent_frequency","esc":"escalation_pct","escm":"escalation_every_months","doc":"document_url","note":"note"}},
       "z": {"table": "rent_payments", "cols": {"c":"contract_id","s":"site_id","due":"due_on","d":"paid_on","a":"amount","ref":"reference","note":"note"}},
-      "w": {"table": "work_orders", "cols": {"s":"site_id","kind":"kind","ti":"title","to":"assignee_id","due":"due_date","st":"status","note":"notes","bf":"before_url","af":"after_url"}}
+      "w": {"table": "work_orders", "cols": {"s":"site_id","kind":"kind","ti":"title","to":"assignee_id","ton":"assignee_name","due":"due_date","st":"status","note":"notes","bf":"before_url","af":"after_url","done":"done_at"}}
     }'::jsonb;
   begin
     v_done := backups.restore_app_backup_base(p_backup);  -- checks the file, takes the safety snapshot
@@ -357,14 +363,15 @@ begin
       v_row := jsonb_build_object('id', coalesce(e ->> 'id', gen_random_uuid()::text));
       v_extra := '{}'::jsonb;
       for k in select jsonb_object_keys(e) loop
-        continue when k in ('t', 'id', 'ton', 'done');
+        continue when k in ('t', 'id');
         if (m -> 'cols') ? k then v_row := v_row || jsonb_build_object(m -> 'cols' ->> k, e -> k);
         else v_extra := v_extra || jsonb_build_object(k, e -> k); end if;
       end loop;
       if v_row ? 'assignee_id' and not exists (select 1 from public.profiles p where p.id::text = v_row ->> 'assignee_id') then
         v_extra := v_extra || jsonb_build_object('to', v_row -> 'assignee_id'); v_row := v_row - 'assignee_id';
       end if;
-      v_row := v_row || jsonb_build_object('extra', v_extra);
+      -- the file keeps the app's order: give rows increasing creation times
+      v_row := v_row || jsonb_build_object('extra', v_extra, 'created_at', clock_timestamp(), 'updated_at', clock_timestamp());
       if m ->> 'table' = 'work_orders' and not (v_row ? 'status') then v_row := v_row || '{"status":"Open"}'; end if;
       begin
         execute format('insert into public.%I select * from jsonb_populate_record(null::public.%I, $1)', m ->> 'table', m ->> 'table') using v_row;
@@ -388,4 +395,3 @@ end $do$;
 
 revoke execute on all functions in schema private from public, anon;
 grant  execute on all functions in schema private to authenticated;
-revoke execute on function private.work_order_guard() from authenticated;

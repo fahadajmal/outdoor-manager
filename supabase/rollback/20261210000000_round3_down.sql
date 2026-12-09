@@ -31,6 +31,7 @@ drop table if exists public.vendor_contracts;
 drop table if exists public.permits;
 drop table if exists public.work_orders;
 drop function if exists private.work_order_guard();
+drop function if exists private.r3_profile_name(uuid);
 drop function if exists private.om_validate_r3();
 drop function if exists private.om_check_r3(text, jsonb);
 drop function if exists private.r3_role_in(text[]);

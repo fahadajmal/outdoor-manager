@@ -104,7 +104,9 @@ const ROLE_KINDS = {
 };
 export const kindsFor = (role) => ROLE_KINDS[role] || [];
 
-const when = (d) => (d < 0 ? -d + " day" + (d === -1 ? "" : "s") + " overdue" : d === 0 ? "today" : "in " + d + " day" + (d === 1 ? "" : "s"));
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+const when = (d) => (d < 0 ? "overdue by " + plural(-d, "day") : d === 0 ? "due today" : "due in " + plural(d, "day"));
+const ends = (d) => (d === 0 ? "ends today" : "ends in " + plural(d, "day"));
 
 /** Every reminder for the role (round-3 kinds only when the tables exist). */
 export function computeReminders(k, role) {
@@ -119,7 +121,7 @@ export function computeReminders(k, role) {
       if (d < 0 || d > lead.camp) return;
       const renewed = B.some((o) => o.b.id !== b.id && o.b.s === b.s && o.b.cl === b.cl && o.sp.from > sp.to);
       if (renewed) return;
-      add({ id: "camp:" + b.id + ":" + sp.to, kind: "camp", d, date: sp.to, title: (b.cl || "Campaign") + " ends " + when(d), detail: siteName(b.s) + " · renewal opportunity, ends " + fmtDay(sp.to), tab: "book", site: b.s });
+      add({ id: "camp:" + b.id + ":" + sp.to, kind: "camp", d, date: sp.to, title: (b.cl || "Campaign") + " " + ends(d), detail: siteName(b.s) + " · renewal opportunity, ends " + fmtDay(sp.to), tab: "book", site: b.s });
     });
   if (kinds.includes("vac"))
     state.sites.forEach((s) => {
@@ -156,21 +158,21 @@ export function computeReminders(k, role) {
       state.entries
         .filter((x) => x.t === "v")
         .forEach((c) => {
-          const sch = rentSchedule(c, addDays(today, lead.rent));
-          sch.rows
-            .filter((r) => r.bal > 0)
-            .slice(0, 3)
-            .forEach((r) => {
-              const d = daysFromToday(r.due);
-              add({ id: "rent:" + c.id + ":" + r.due, kind: "rent", d, date: r.due, title: "Rent PKR " + formatNumber(r.bal) + " due " + when(d), detail: siteName(c.s) + " · " + (c.ven || "vendor") + " · " + (c.fq || "Monthly"), tab: "perm", site: c.s });
-            });
+          const sch = rentSchedule(c, addDays(today, lead.rent)),
+            open = sch.rows.filter((r) => r.bal > 0);
+          if (!open.length) return;
+          // one reminder per contract: everything unpaid so far, dated by the oldest open period
+          const first = open[0],
+            d = daysFromToday(first.due),
+            bal = open.reduce((a, r) => a + r.bal, 0);
+          add({ id: "rent:" + c.id + ":" + first.due + ":" + open.length, kind: "rent", d, date: first.due, title: "Rent PKR " + formatNumber(bal) + " " + when(d) + (open.length > 1 ? " (" + open.length + " periods)" : ""), detail: siteName(c.s) + " · " + (c.ven || "vendor") + " · " + (c.fq || "Monthly"), tab: "perm", site: c.s });
         });
     state.entries
       .filter((x) => x.t === "y" && !x.paid && x.due)
       .forEach((y) => {
         const d = daysFromToday(y.due);
         if (d > lead.rent) return;
-        add({ id: "pay:" + y.id + ":" + y.due, kind: "rent", d, date: y.due, title: (y.cat || "Payment") + " PKR " + formatNumber(y.a) + " due " + when(d), detail: siteName(y.s) + " · site payment schedule", tab: "exp", site: y.s });
+        add({ id: "pay:" + y.id + ":" + y.due, kind: "rent", d, date: y.due, title: (y.cat || "Payment") + " PKR " + formatNumber(y.a) + " " + when(d), detail: siteName(y.s) + " · site payment schedule", tab: "exp", site: y.s });
       });
   }
   if (kinds.includes("perm")) {
@@ -180,7 +182,7 @@ export function computeReminders(k, role) {
         withRecords.add(p.s);
         const d = daysFromToday(p.ed);
         if (d > lead.perm) return;
-        add({ id: "perm:" + p.id + ":" + p.ed, kind: "perm", d, date: p.ed, title: (p.kind || "Permit") + " " + (d < 0 ? "expired " + -d + " days ago" : "expires " + when(d)), detail: siteName(p.s) + (p.auth ? " · " + p.auth : "") + (p.no ? " · No. " + p.no : ""), tab: "perm", site: p.s });
+        add({ id: "perm:" + p.id + ":" + p.ed, kind: "perm", d, date: p.ed, title: (p.kind || "Permit") + " " + (d < 0 ? "expired " + plural(-d, "day") + " ago" : d === 0 ? "expires today" : "expires in " + plural(d, "day")), detail: siteName(p.s) + (p.auth ? " · " + p.auth : "") + (p.no ? " · No. " + p.no : ""), tab: "perm", site: p.s });
       });
     state.sites.forEach((s) => {
       if (withRecords.has(s.id)) return;
@@ -188,7 +190,7 @@ export function computeReminders(k, role) {
       if (!e) return;
       const d = daysFromToday(e);
       if (d > lead.perm) return;
-      add({ id: "permx:" + s.id + ":" + e, kind: "perm", d, date: e, title: "Permit " + (d < 0 ? "expired " + -d + " days ago" : "expires " + when(d)), detail: s.n + " · expiry on the site record", tab: state.caps.round3 ? "perm" : "sites", site: s.id });
+      add({ id: "permx:" + s.id + ":" + e, kind: "perm", d, date: e, title: "Permit " + (d < 0 ? "expired " + plural(-d, "day") + " ago" : d === 0 ? "expires today" : "expires in " + plural(d, "day")), detail: s.n + " · expiry on the site record", tab: state.caps.round3 ? "perm" : "sites", site: s.id });
     });
   }
   if (kinds.includes("wo") && state.caps.round3)
@@ -197,7 +199,7 @@ export function computeReminders(k, role) {
       .forEach((w) => {
         const d = daysFromToday(w.due);
         if (d > lead.wo) return;
-        add({ id: "wo:" + w.id + ":" + w.due, kind: "wo", d, date: w.due, title: (w.kind || "Work order") + ": " + (w.ti || siteName(w.s)) + " due " + when(d), detail: siteName(w.s) + (w.ton ? " · " + w.ton : "") + " · " + (w.st || "Open"), tab: "wo", site: w.s });
+        add({ id: "wo:" + w.id + ":" + w.due, kind: "wo", d, date: w.due, title: (w.kind || "Work order") + ": " + (w.ti || siteName(w.s)) + " " + when(d), detail: siteName(w.s) + (w.ton ? " · " + w.ton : "") + " · " + (w.st || "Open"), tab: "wo", site: w.s });
       });
   return out.sort((a, b) => a.d - b.d || a.kind.localeCompare(b.kind));
 }
