@@ -30,6 +30,8 @@ export const TABS = [
   ["book", "Bookings"],
   ["pipe", "Pipeline"],
   ["proof", "Field proof"],
+  ["wo", "Work orders"],
+  ["perm", "Permits & leases"],
   ["exp", "Expenses"],
   ["inv", "Invoices"],
   ["ar", "Receivables"],
@@ -42,9 +44,9 @@ export const TABS = [
 
 export const ROLE_TABS = {
   Owner: null,
-  Sales: ["dash", "sites", "map", "rate", "plan", "cli", "book", "pipe", "ins"],
-  Field: ["dash", "proof", "map"],
-  Accounts: ["dash", "exp", "inv", "ar", "fin", "cash", "rep"],
+  Sales: ["dash", "sites", "map", "rate", "plan", "cli", "book", "pipe", "ins", "wo", "perm"],
+  Field: ["dash", "proof", "wo", "map"],
+  Accounts: ["dash", "exp", "inv", "ar", "fin", "cash", "rep", "perm"],
 };
 
 export const HEADER_KEYS = [

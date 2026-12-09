@@ -17,7 +17,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENTRY_TYPES, CLIENT_SCHEMA, SETTINGS_SCHEMA, PG_TYPES } from '../js/backend/record-schema.js';
 
-// Columns tagged with a later migration (4th item) live in that migration, not in these generated files.
+// Columns tagged with a later migration (4th item) live in that migration, not in these generated files;
+// so do whole tables tagged at type level (round 3: permits, vendor_contracts, rent_payments, work_orders).
+for (const [t, d] of Object.entries(ENTRY_TYPES)) if (d.tag) delete ENTRY_TYPES[t];
 for (const d of Object.values(ENTRY_TYPES)) d.fields = d.fields.filter((f) => !f[3]);
 SETTINGS_SCHEMA.fields = SETTINGS_SCHEMA.fields.filter((f) => !f[3]);
 CLIENT_SCHEMA.fields = CLIENT_SCHEMA.fields.filter((f) => !f[3]);

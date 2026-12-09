@@ -28,6 +28,7 @@ import { basket, inBasket } from "../data/basket.js";
 import { state } from "../state.js";
 import { escapeHtml, formatNumber } from "../utils/format.js";
 import { icon } from "./icons.js";
+import { siteRound3Section } from "./round3.js";
 
 const e = escapeHtml;
 const rateOf = (id) => state.settings.rates[id] ?? siteById(id).rate ?? 0;
@@ -232,6 +233,7 @@ export function siteDetailView(k) {
   <div class="dgrid"><section class="gal"><h2>Photo gallery</h2>${gal}${editable && state.assets ? `<label class="upl">${icon("upload", "ic sm")}<span>Add photo</span><input type="file" accept="image/*" data-omgup="${e(s.id)}"></label>` : ""}${isOwnerView() && photos.length ? '<p class="note">Removing a photo takes it off this site; only the Owner can do this.</p>' : ""}</section>
   <section class="specs"><h2>Specifications</h2><dl>${spec.map(([a, b, c]) => `<div><dt>${a}</dt><dd class="${c || ""}">${e(b)}</dd></div>`).join("")}</dl>${i.spec ? `<p class="note">${e(i.spec)}</p>` : ""}</section></div>
   ${monthCalendar(s)}
+  ${siteRound3Section(s.id)}
   <section><h2>Bookings and holds</h2><div class="sc"><table><thead><tr><th>Client</th><th>Months</th><th>Monthly (full site)</th><th>Status</th></tr></thead><tbody>${brows}</tbody></table></div></section>`;
 }
 

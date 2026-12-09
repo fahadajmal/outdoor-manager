@@ -13,7 +13,45 @@ const bad = (v) => v !== null && !Number.isFinite(v);
 const LABEL = { s: "Site", b: "Booking", h: "Hold", q: "Quote", y: "Payment", x: "Expense", r: "Receivable" };
 export const TRACKED = 9;
 
+const R3_KINDS = ["Flex change", "Repair", "Install", "Inspection"];
+export const WO_STATUS = ["Open", "In progress", "Done", "Cancelled"];
+export const RENT_FREQ = { Monthly: 1, Quarterly: 3, "Half-yearly": 6, Yearly: 12 };
+/** Round 3 records (same rules as private.om_check_r3 in the round 3 migration). */
+function validateRound3(o) {
+  const neg = (k) => !blank(o[k]) && !(+o[k] >= 0);
+  switch (o.t) {
+    case "k":
+      if (blank(o.s)) return "Permit: choose a site.";
+      if (!isDate(o.ed)) return "Permit: enter the expiry date.";
+      if (isDate(o.sd) && o.ed < o.sd) return "Permit: the expiry date is before the start date.";
+      if (neg("fee")) return "Permit: the fee cannot be negative.";
+      break;
+    case "v":
+      if (blank(o.s)) return "Contract: choose a site.";
+      if (!isDate(o.sd)) return "Contract: enter the start date.";
+      if (isDate(o.ed) && o.ed < o.sd) return "Contract: the end date is before the start date.";
+      if (blank(o.rent) || neg("rent")) return "Contract: enter the rent amount.";
+      if (!blank(o.fq) && !RENT_FREQ[o.fq]) return "Contract: rent frequency must be Monthly, Quarterly, Half-yearly or Yearly.";
+      if (!blank(o.esc) && !(+o.esc >= 0 && +o.esc <= 100)) return "Contract: escalation must be between 0 and 100%.";
+      if (!blank(o.escm) && !(Number.isInteger(+o.escm) && +o.escm >= 1)) return "Contract: escalation interval must be at least 1 month.";
+      break;
+    case "g":
+      if (blank(o.c)) return "Rent payment: choose the contract.";
+      if (!isDate(o.d)) return "Rent payment: enter the payment date.";
+      if (!(+o.a > 0)) return "Rent payment: the amount must be more than 0.";
+      break;
+    case "w":
+      if (blank(o.s)) return "Work order: choose a site.";
+      if (!R3_KINDS.includes(o.kind)) return "Work order: choose the type.";
+      if (!isDate(o.due)) return "Work order: enter the due date.";
+      if (!WO_STATUS.includes(o.st)) return "Work order: unknown status.";
+      break;
+  }
+  return "";
+}
+
 export function validateRecord(o) {
+  if (o && "kvgw".includes(o.t) && o.t) return validateRound3(o);
   const L = LABEL[o && o.t];
   if (!L) return "";
   for (const k of ["a", "amt", "price", "rec", "rate", "min", "mc"]) {
@@ -87,6 +125,8 @@ export function validateSettings(p) {
   if ("tax" in p && !(+p.tax >= 0 && +p.tax <= 100)) return "Settings: tax must be between 0 and 100%.";
   if ("tm" in p && !(+p.tm >= 0 && +p.tm < 100)) return "Settings: the target margin must be from 0 to 99%.";
   if ("start" in p && p.start && !/^\d{4}-(0[1-9]|1[0-2])$/.test(p.start)) return "Settings: the first tracked month must look like 2026-10.";
+  if ("rem" in p && p.rem && Object.values(p.rem).some((v) => !(Number.isInteger(+v) && +v >= 0 && +v <= 365))) return "Settings: reminder days must be whole numbers from 0 to 365.";
+  if ("logo" in p && p.logo && !/^https?:\/\//i.test(p.logo)) return "Settings: the logo must be an uploaded image.";
   if ("fy" in p && !(Number.isInteger(+p.fy) && +p.fy >= 1 && +p.fy <= 12)) return "Settings: pick the month the financial year starts.";
   return "";
 }

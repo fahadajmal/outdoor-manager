@@ -31,6 +31,7 @@ const EXTENSIONS = {
   "image/heic": "heic",
   "image/heif": "heif",
 };
+const DOC_TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const randomId = () =>
   crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
@@ -58,6 +59,23 @@ export function createPhotoStore(getClient, getUser, report) {
         throw e;
       }
     },
+    /** Permit / contract document (PDF or image) into the "docs" bucket (round 3). */
+    async uploadDoc(file) {
+      try {
+        const sb = getClient(),
+          me = getUser();
+        const type = file.type || "application/pdf";
+        if (!DOC_TYPES[type]) throw new Error("only PDF, JPEG, PNG or WebP files can be attached");
+        if (file.size > 10485760) throw new Error("the file is larger than 10 MB");
+        const path = (me ? me.id : "anon") + "/" + randomId() + "." + DOC_TYPES[type];
+        const r = await sb.storage.from("docs").upload(path, file, { contentType: type, cacheControl: "31536000" });
+        if (r.error) throw r.error;
+        return { url: sb.storage.from("docs").getPublicUrl(path).data.publicUrl };
+      } catch (e) {
+        report("Document upload failed: " + ((e && e.message) || e));
+        throw e;
+      }
+    },
   };
 }
 
@@ -71,7 +89,9 @@ export const downloads = {
       ? "text/csv;charset=utf-8"
       : /\.json$/i.test(name)
         ? "application/json"
-        : "application/octet-stream";
+        : /\.pdf$/i.test(name)
+          ? "application/pdf"
+          : "application/octet-stream";
     const parts = isCsv && typeof body === "string" ? ["\ufeff", body] : [body];
     const url = URL.createObjectURL(new Blob(parts, { type })),
       a = document.createElement("a");

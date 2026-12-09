@@ -9,7 +9,7 @@ import { clientIdFor } from "../backend/record-schema.js";
 import { validateRecord, validateSettings } from "../core/validate.js";
 import { bookingSpan, clashMessage, findClash, isDate, monthsFromDates } from "../core/bookings.js";
 
-const LABEL = { s: "site", b: "booking", h: "hold", q: "quote", y: "payment", x: "expense", r: "receivable", i: "invoice payment", p: "field proof" };
+const LABEL = { s: "site", b: "booking", h: "hold", q: "quote", y: "payment", x: "expense", r: "receivable", i: "invoice payment", p: "field proof", k: "permit", v: "vendor contract", g: "rent payment", w: "work order" };
 const show = (v) => (v === undefined || v === null || v === "" ? "-" : typeof v === "object" ? JSON.stringify(v) : String(v));
 const recordName = (q) =>
   (LABEL[q.t] || "record") + " " + [q.s ? siteName(q.s) : "", q.cl || q.cat || q.n || q.party || ""].filter(Boolean).join(" ");

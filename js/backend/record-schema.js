@@ -180,6 +180,72 @@ export const ENTRY_TYPES = {
       ["at", "logged_at", "timestamptz"],
     ],
   },
+  // ---- tables added by supabase/migrations/20261210000000_round3.sql (type-level tag)
+  k: {
+    table: "permits",
+    label: "permit",
+    tag: "round3",
+    fields: [
+      ["s", "site_id", "text"],
+      ["kind", "kind", "text"],
+      ["no", "permit_no", "text"],
+      ["auth", "authority", "text"],
+      ["sd", "start_date", "date"],
+      ["ed", "expiry_date", "date"],
+      ["fee", "fee", "numeric"],
+      ["doc", "document_url", "text"],
+      ["note", "note", "text"],
+    ],
+  },
+  v: {
+    table: "vendor_contracts",
+    label: "vendor contract",
+    tag: "round3",
+    fields: [
+      ["s", "site_id", "text"],
+      ["ven", "vendor", "text"],
+      ["sd", "start_date", "date"],
+      ["ed", "end_date", "date"],
+      ["rent", "rent_amount", "numeric"],
+      ["fq", "rent_frequency", "text"],
+      ["esc", "escalation_pct", "numeric"],
+      ["escm", "escalation_every_months", "integer"],
+      ["doc", "document_url", "text"],
+      ["note", "note", "text"],
+    ],
+  },
+  g: {
+    table: "rent_payments",
+    label: "rent payment",
+    tag: "round3",
+    fields: [
+      ["c", "contract_id", "text"],
+      ["s", "site_id", "text"],
+      ["due", "due_on", "date"],
+      ["d", "paid_on", "date"],
+      ["a", "amount", "numeric"],
+      ["ref", "reference", "text"],
+      ["note", "note", "text"],
+    ],
+  },
+  w: {
+    table: "work_orders",
+    label: "work order",
+    tag: "round3",
+    fields: [
+      ["s", "site_id", "text"],
+      ["kind", "kind", "text"],
+      ["ti", "title", "text"],
+      ["to", "assignee_id", "uuid"],
+      ["ton", "assignee_name", "text"],
+      ["due", "due_date", "date"],
+      ["st", "status", "text"],
+      ["note", "notes", "text"],
+      ["bf", "before_url", "text"],
+      ["af", "after_url", "text"],
+      ["done", "done_at", "timestamptz"],
+    ],
+  },
 };
 
 /** Clients: one row per client, id = slug of the name. */
@@ -238,8 +304,17 @@ export function dropTaggedFields(tag, table) {
   for (const d of ALL_SCHEMAS()) if (!table || d.table === table) d.fields = d.fields.filter((f) => f[3] !== tag);
 }
 
-export const TABLE_TO_TYPE = Object.fromEntries(Object.entries(ENTRY_TYPES).map(([t, d]) => [d.table, t]));
-export const ENTRY_TABLES = Object.values(ENTRY_TYPES).map((d) => d.table);
+// "let" exports are live bindings: dropEntryTypes() updates them for every importer.
+export let TABLE_TO_TYPE = Object.fromEntries(Object.entries(ENTRY_TYPES).map(([t, d]) => [d.table, t]));
+export let ENTRY_TABLES = Object.values(ENTRY_TYPES).map((d) => d.table);
+/** Whole tables added by a later migration (type-level tag): their types and tables. */
+export const taggedTypes = (tag) => Object.entries(ENTRY_TYPES).filter(([, d]) => d.tag === tag);
+/** The database has no such tables yet: stop loading / listening to them. */
+export function dropEntryTypes(tag) {
+  for (const [t, d] of Object.entries(ENTRY_TYPES)) if (d.tag === tag) delete ENTRY_TYPES[t];
+  TABLE_TO_TYPE = Object.fromEntries(Object.entries(ENTRY_TYPES).map(([t, d]) => [d.table, t]));
+  ENTRY_TABLES = Object.values(ENTRY_TYPES).map((d) => d.table);
+}
 
 // ------------------------------------------------------------------ value checks
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

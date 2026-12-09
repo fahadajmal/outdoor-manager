@@ -5,6 +5,7 @@ import { state } from "./state.js";
 import { installEventHandlers } from "./ui/events.js";
 import { installShellHandlers } from "./ui/shell.js";
 import { installFeatureHandlers } from "./ui/feature-events.js";
+import { installRound3Handlers } from "./ui/round3.js";
 import { render } from "./ui/render.js";
 import { $, readLocal } from "./utils/dom.js";
 import { escapeHtml } from "./utils/format.js";
@@ -16,6 +17,7 @@ state.inventoryView = ["grid", "table", "cal"].includes(readLocal("om-inv-view",
 installEventHandlers();
 installShellHandlers(() => render());
 installFeatureHandlers(() => render());
+installRound3Handlers(() => render());
 
 try {
   state.localData = JSON.parse(localStorage.getItem("om-local") || "null");
@@ -55,7 +57,7 @@ window.addEventListener("omb-status", (e) => {
   state.db = OMB.db;
   state.currentUser = r.me;
   const caps = OMB.caps || {};
-  state.caps = { siteStatus: caps.sites !== false, proofReview: caps.field_proofs !== false, audit: caps.audit === true, invoices: caps.invoices === true, round2: caps.round2 === true };
+  state.caps = { siteStatus: caps.sites !== false, proofReview: caps.field_proofs !== false, audit: caps.audit === true, invoices: caps.invoices === true, round2: caps.round2 === true, round3: caps.round3 === true };
   if (state.caps.invoices)
     OMB.invoiceNumbers()
       .then((m) => {

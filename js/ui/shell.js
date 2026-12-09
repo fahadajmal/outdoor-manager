@@ -20,6 +20,8 @@ export const PAGE_META = {
   book: ["Campaigns", "Add bookings and holds, and keep track of site payments.", [["Add booking", "#bs", "plus"]]],
   pipe: ["Sales pipeline", "Quotes from lead to won, with win rate and open value.", []],
   proof: ["Field operations", "Log day and night proof photos for every live site.", [["Log proof", "#ps", "proof"]]],
+  wo: ["Field operations", "Flex changes, repairs, installs and inspections: who does what, by when.", [["New work order", "#wos", "plus"]]],
+  perm: ["Compliance", "Authority permits and ad tax per site, vendor lease contracts and rent paid against them.", [["Add permit", "#kps", "plus"], ["Add contract", "#vcs", "plus"]]],
   exp: ["Costs", "Record site costs by month and category.", [["Add expense", "#xs", "plus"]]],
   inv: ["Billing", "Monthly invoices, sales tax and payment status.", []],
   ar: ["Collections", "What customers owe, by age and by party.", [["Add receivable", "#rpty", "plus"]]],

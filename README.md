@@ -46,7 +46,10 @@ sign-in, roles, realtime updates and site photos.
 | `backend/auth-screens.js` | Sign-in / sign-up / reset / "waiting for approval" screens |
 | `backend/cloud-store.js` | Typed tables <-> app records, realtime, catch-up after a drop, local import |
 | `backend/record-schema.js` | **Single source of truth** mapping app fields to table columns |
-| `backend/files.js` | Photo shrinking + upload, CSV/JSON downloads |
+| `backend/files.js` | Photo shrinking + upload, document upload (`docs` bucket), CSV/JSON/PDF downloads |
+| `core/round3.js` | Rent schedules (escalation, payments applied oldest first), permit status, reminders + per-user snooze |
+| `ui/round3.js` | Reminders centre (bell + dashboard panel), Permits & leases tab, Work orders tab, site-page section |
+| `ui/pdf.js` | Branded PDFs (quote, invoice, proof of display) with self-hosted jsPDF (`vendor/jspdf`), share / download |
 
 ## Database design
 
@@ -69,7 +72,7 @@ To add or change a field: edit `js/backend/record-schema.js`, run
 ## Setting up a brand-new project
 
 1. Create a free project at <https://supabase.com>.
-2. **SQL Editor**: run `supabase/schema.sql`, then `supabase/migrations/20261205000001_backups.sql`, then `supabase/migrations/20261205000002_monthly_backups.sql`, then `supabase/migrations/20261208000000_features.sql`, then `supabase/migrations/20261209000000_round2.sql`.
+2. **SQL Editor**: run `supabase/schema.sql`, then `supabase/migrations/20261205000001_backups.sql`, then `supabase/migrations/20261205000002_monthly_backups.sql`, then `supabase/migrations/20261208000000_features.sql`, then `supabase/migrations/20261209000000_round2.sql`, then `supabase/migrations/20261210000000_round3.sql`.
    (You do **not** need `20261205000000_columns.sql` on a new project; it does nothing there.)
 3. **Project Settings -> API**: put the Project URL and the *publishable* key in `config.js`.
    Both are public by design (see "Keys" below). Never put the secret / `service_role` key anywhere in this repo.
@@ -162,6 +165,53 @@ list has a search box; lists with delete buttons get tick boxes for bulk delete 
 every delete asks in a dialog. Sites have an ownership (Own / Vendor / Joint venture) with the
 vendor name and the monthly cost as the vendor rent; vendor sites carry a badge and an
 Inventory filter. Owner: **Reports -> Backup** downloads JSON (to restore) or CSV (for Excel).
+
+### Round-3 upgrade (permits, vendor contracts, rent log, work orders, documents)
+
+`supabase/migrations/20261210000000_round3.sql` (safe to run twice; run it after the round-2
+migration) adds four tables with row-level security, input checks, change history and realtime:
+
+* `permits` (k): per site authority permit / ad-tax records: kind, number, authority, start,
+  expiry, fee, document. Every member reads; Owner, Sales and Accounts write.
+* `vendor_contracts` (v): lease of a vendor / JV site: vendor, term, rent and frequency
+  (monthly / quarterly / half-yearly / yearly), escalation % every N months, document.
+  `rent_payments` (g): rent paid against a contract. Owner, Sales, Accounts read; Owner and
+  Accounts write. Field sees neither.
+* `work_orders` (w): flex change / repair / install / inspection with site, title, assignee
+  (a Field user), due date, status (Open / In progress / Done / Cancelled), notes, before /
+  after photo. Owner and Sales create, assign and delete; a Field user sees **only their own**
+  orders and can change only the status (not to Cancelled), notes and photos. The assignee
+  name and the done time are set by the database. `om_field_users()` lists Field users for the
+  assignee picker (Owner, Sales).
+* Storage bucket `docs` (PDF, JPEG, PNG, WebP, 10 MB, public URL with an unguessable name):
+  Owner, Sales and Accounts upload into their own folder; only the Owner manages files.
+* Backups: snapshots include the new tables; `backups.restore_snapshot` and
+  `backups.restore_app_backup` restore them too (the originals are kept as `*_base`).
+
+Without the migration the app hides the Permits & leases and Work orders tabs and their
+reminders; everything else (including the PDFs) works. Undo:
+`supabase/rollback/20261210000000_round3_down.sql` (drops the four tables: take a backup first).
+
+What else round 3 adds in the app (no database change needed):
+
+* **Branded PDFs** (self-hosted jsPDF in `vendor/jspdf`, loaded on first use; no CDN):
+  *Pipeline* -> PDF / Share on every quote (company logo / name / STRN / address / phone,
+  each site's photo, location, map pin with an OpenStreetMap link, size, dates, FOC days,
+  price, totals with sales tax); *Invoices* -> PDF / Share (invoice number, bill-to, service
+  period, site block, FOC, tax, total, due date); **proof of display** from *Bookings* ->
+  Proof, the Field proof tracker, or a client's campaign report (all their bookings): summary,
+  site details, day-by-day day / night log and every proof photo with date, shift, uploader
+  and verification, dated in the file name. *Share* opens the phone's share sheet (WhatsApp,
+  email...) with the PDF where the browser can share files; otherwise it downloads it.
+  Logo, address and phone for the letterhead: *Invoices -> Invoice settings*.
+  The standard PDF fonts cover Latin-1 only: Urdu text prints as "?".
+* **Reminders** (bell with a count in the top bar, the full list under it, and a panel on the
+  Dashboard), computed in the browser from the data, nothing is emailed: campaigns ending
+  (renewal), sites going vacant, overdue invoices and receivables, vendor rent (one per
+  contract) and site payments due, permits / ad tax expiring, work orders due or overdue. Each
+  role sees its own kinds (Field: work orders; Accounts: invoices, rent, permits; Sales:
+  renewals, vacancies, permits, work orders). Days-ahead per kind are shared settings (in the
+  reminders centre). Snooze (3 days) and dismiss are per person, in that browser.
 
 Map tiles come from OpenStreetMap (`tile.openstreetmap.org`, allowed in the CSP `img-src`
 only), with the required attribution. That service is free for light use under the

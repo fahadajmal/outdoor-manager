@@ -12,7 +12,7 @@
  */
 import { authScreen, pendingScreen, hideAuthScreen } from "./auth-screens.js";
 import { createCloudStore } from "./cloud-store.js";
-import { dropTaggedFields, taggedColumns } from "./record-schema.js";
+import { dropEntryTypes, dropTaggedFields, taggedColumns, taggedTypes } from "./record-schema.js";
 import { createPhotoStore, downloads } from "./files.js";
 
 const CFG = window.OM_CONFIG || {};
@@ -123,6 +123,15 @@ async function boot() {
   OMB.caps.round2 = round2;
   OMB.caps.audit = !isMissing(await sb.from("audit_log").select("id").limit(1));
   OMB.caps.invoices = !isMissing(await sb.from("invoice_numbers").select("invoice_key").limit(1));
+  // round 3 (20261210000000_round3.sql): permits, vendor contracts, rent payments, work orders
+  let round3 = true;
+  for (const [, d] of taggedTypes("round3"))
+    if (isMissing(await sb.from(d.table).select("id").limit(1))) {
+      round3 = false;
+      break;
+    }
+  OMB.caps.round3 = round3;
+  if (!round3) dropEntryTypes("round3"); // the tabs and their reminders are hidden
   store = createCloudStore(sb, { report, status });
   OMB.db = store.db;
   await store.loadAll();
@@ -146,6 +155,13 @@ async function assignInvoiceNumbers(keys) {
   const r = await sb.rpc("om_assign_invoice_numbers", { p_keys: keys });
   if (r.error) throw r.error;
   return Object.fromEntries(r.data.map((x) => [x.invoice_key, x.invoice_no]));
+}
+
+/** Field users for the work-order assignee picker (Owner / Sales; round 3). */
+async function fieldUsers() {
+  const r = await sb.rpc("om_field_users");
+  if (r.error) throw r.error;
+  return r.data || [];
 }
 
 async function listProfiles() {
@@ -183,4 +199,5 @@ export const OMB = {
   auditList,
   invoiceNumbers,
   assignInvoiceNumbers,
+  fieldUsers,
 };

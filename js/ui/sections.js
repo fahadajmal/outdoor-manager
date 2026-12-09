@@ -6,6 +6,7 @@ import { campaigns, clientAt, siteById, siteInfo, siteName, siteOf } from "../co
 import { state } from "../state.js";
 import { ef, monthOptions, siteOptions } from "./widgets.js";
 import { escapeHtml, formatDate, formatMillions, formatNumber, signClass, sum } from "../utils/format.js";
+import { pdfButtons } from "./round3.js";
 
 export function campaignHistoryView() {
   const st = (c) =>
@@ -133,7 +134,7 @@ export function campaignReportView() {
     return { c, ps, first: ps.map((e) => e.d).sort()[0], im: (siteInfo(c.s).imp || 0) * 30 * (c.b - c.a + 1) };
   });
   const ph = rows.flatMap((r) => r.ps.filter((e) => e.img)).slice(0, 12);
-  return `<section class="inv"><h2>Campaign report: ${escapeHtml(state.reportClient)}</h2><div class="note">${escapeHtml(state.settings.co || "Your company")}, ${formatDate(new Date(today + "T00:00:00"))}</div><div class="sc"><table><thead><tr><th>Site</th><th>Period</th><th>Posted (first proof)</th><th>Proof logs (day / night)</th><th>Est. impressions</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${escapeHtml(siteName(r.c.s))}</td><td>${state.monthLabels[r.c.a]} to ${state.monthLabels[r.c.b]}</td><td>${r.first || "-"}</td><td>${r.ps.filter((e) => e.sh === "Day").length} / ${r.ps.filter((e) => e.sh === "Night").length}</td><td>${r.im ? formatNumber(r.im) + " (" + (siteInfo(r.c.s).src || "Estimate").toLowerCase() + ")" : "-"}</td></tr>`).join("") || '<tr><td colspan="5" class="note">No campaigns.</td></tr>'}</tbody></table></div>${ph.length ? `<div class="f">${ph.map((e) => `<img class="th" style="width:90px;height:90px;margin:0" src="${escapeHtml(e.img)}" alt="Proof ${escapeHtml(e.d)}">`).join("")}</div>` : '<p class="note">No proof photos logged for these campaigns.</p>'}<div class="f noprint"><button class="btn" data-print="1">Print</button><button class="btn" data-close="1" style="background:var(--mut)">Close</button></div></section>`;
+  return `<section class="inv"><h2>Campaign report: ${escapeHtml(state.reportClient)}</h2><div class="note">${escapeHtml(state.settings.co || "Your company")}, ${formatDate(new Date(today + "T00:00:00"))}</div><div class="sc"><table><thead><tr><th>Site</th><th>Period</th><th>Posted (first proof)</th><th>Proof logs (day / night)</th><th>Est. impressions</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${escapeHtml(siteName(r.c.s))}</td><td>${state.monthLabels[r.c.a]} to ${state.monthLabels[r.c.b]}</td><td>${r.first || "-"}</td><td>${r.ps.filter((e) => e.sh === "Day").length} / ${r.ps.filter((e) => e.sh === "Night").length}</td><td>${r.im ? formatNumber(r.im) + " (" + (siteInfo(r.c.s).src || "Estimate").toLowerCase() + ")" : "-"}</td></tr>`).join("") || '<tr><td colspan="5" class="note">No campaigns.</td></tr>'}</tbody></table></div>${ph.length ? `<div class="f">${ph.map((e) => `<img class="th" style="width:90px;height:90px;margin:0" src="${escapeHtml(e.img)}" alt="Proof ${escapeHtml(e.d)}">`).join("")}</div>` : '<p class="note">No proof photos logged for these campaigns.</p>'}<div class="f noprint">${state.entries.some((x) => x.t === "b" && x.cl === state.reportClient) ? pdfButtons("proofc:" + state.reportClient, "Proof report PDF") : ""}<button class="btn" data-print="1">Print</button><button class="btn" data-close="1" style="background:var(--mut)">Close</button></div></section>`;
 }
 
 export function activityLogView() {

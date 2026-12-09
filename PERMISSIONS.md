@@ -23,6 +23,11 @@ R = read, W = create / edit / delete, A = create only (append), - = nothing.
 | `clients` | Clients | W | W | R | W | - | - |
 | `settings` (company, tax, rates, permits...) | Rate card, Financials, Cash... | W (+delete) | W | R | W | - | - |
 | `profiles` | Users | R/W all; only one who changes roles | own row: R, edit name | own row: R, edit name | own row: R, edit name | own row: R, edit name | - |
+| `permits` (k) - round 3 | Permits & leases | W | W | R | W | - | - |
+| `vendor_contracts` (v) - round 3 | Permits & leases | W | R | - | W | - | - |
+| `rent_payments` (g) - round 3 | Permits & leases (rent log) | W | R | - | W | - | - |
+| `work_orders` (w) - round 3 | Work orders | W | W | own orders: R, edit status / notes / photos | R | - | - |
+| Storage `docs` (upload) - round 3 | Permits & leases | any folder, manage all | own folder | - | own folder | - | - |
 | Storage `photos` (upload) | Field proof, Inventory | any folder, manage all | own folder | own folder | own folder | - | - |
 | Storage `photos` (view) | | public URL | public URL | public URL | public URL | public URL | public URL |
 
@@ -49,6 +54,14 @@ Extra rules the database enforces:
 * Input checks and booking-overlap blocking apply to every role (Owner included) on the API;
   the backup restore functions and the SQL editor skip them.
 * Backup download (Reports -> Backup, JSON / CSV): Owner only in the app.
+* Work orders (round 3): a Field user reads only rows where they are the assignee, cannot create
+  or delete orders, and an update that changes the site, type, title, assignee or due date, or
+  sets "Cancelled", is refused by a trigger. `assignee_name` and `done_at` are always set by the
+  database. Sales and Owner create, reassign and delete; Accounts reads.
+* `om_field_users()` returns Field users' id and name to Owner and Sales only (empty for others).
+* Reminders: nothing is stored on the server; they are computed from what the role can read.
+  Snooze / dismiss live in the browser per user. The days-ahead settings are part of `settings`
+  (Owner, Sales, Accounts).
 * Site status (`active` / `maintenance`) and coordinates follow the `sites` row: Owner and Sales.
 * Site photo gallery: Owner and Sales add photos to a site (stored in the shared settings);
   only the Owner sees the remove button. Removing takes the photo off the site; the file stays
@@ -61,9 +74,9 @@ Extra rules the database enforces:
 | Role | Tabs |
 |---|---|
 | Owner | all, plus Users and "View as" |
-| Sales | Dashboard, Inventory, Map view, Rate card, Planner, Clients, Bookings, Pipeline, Insights |
-| Field | Dashboard, Map view (read only), Field proof |
-| Accounts | Dashboard, Expenses, Invoices, Receivables, Financials, Cash, Reports |
+| Sales | Dashboard, Inventory, Map view, Rate card, Planner, Clients, Bookings, Pipeline, Insights, Work orders, Permits & leases |
+| Field | Dashboard, Map view (read only), Field proof, Work orders (own) |
+| Accounts | Dashboard, Expenses, Invoices, Receivables, Financials, Cash, Reports, Permits & leases |
 | Pending | "Waiting for approval" screen only |
 
 ## Ambiguities and decisions to confirm

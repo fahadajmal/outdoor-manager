@@ -10,6 +10,7 @@ import { siteById } from "../core/sites.js";
 import { state } from "../state.js";
 import { escapeHtml as e, formatNumber, ratio } from "../utils/format.js";
 import { icon } from "./icons.js";
+import { pdfButtons } from "./round3.js";
 
 export const SHIFTS = ["Day", "Night"];
 export const proofFor = (sid, d, sh) =>
@@ -90,7 +91,7 @@ export function proofTrackerView() {
   }).join("");
   return `<section class="pt"><div class="quick-h"><h2>Daily proof tracker</h2><label class="pt-sel">Booking<select data-ombk="1" aria-label="Booking">${list
     .map((x) => `<option value="${e(x.id)}"${x.id === b.id ? " selected" : ""}>${e(siteById(x.s).n)} · ${e(x.cl)} · ${e(state.monthLabels[x.m] || "")}${x.n > 1 ? " – " + e(state.monthLabels[Math.min(TRACKED_MONTHS - 1, x.m + x.n - 1)] || "") : ""}</option>`)
-    .join("")}</select></label></div>
+    .join("")}</select></label><span class="pt-pdf">${pdfButtons("proof:" + b.id, "Proof report")}</span></div>
   <div class="pt-prog"><div class="pt-nums"><span><b>${verified}</b> of ${total} photos verified</span><span><b>${uploaded}</b> uploaded</span>${issues ? `<span class="neg"><b>${issues}</b> with issues</span>` : ""}<span class="note">${days.length} days × day and night · ${e(s.n)}</span></div><div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctV}" aria-label="Verified"><i class="v" style="width:${pctV}%"></i><i class="u" style="width:${Math.max(0, pctU - pctV)}%"></i></div></div>
   <div class="dstrip" id="om-dstrip">${chips}</div>
   <h3 class="pt-day">${e(parseDate(state.ptDay).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</h3>
