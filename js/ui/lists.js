@@ -45,6 +45,10 @@ export function applySearch(table, q) {
   }
   const c = table.closest("section") && table.closest("section").querySelector(".tsearch-n");
   if (c) c.textContent = words.length ? shown + " of " + all + " shown" : "";
+  // while searching, every match shows (the pager is hidden); clearing the search brings paging back
+  const wrap = table.closest(".sc") || table,
+    pager = wrap.nextElementSibling;
+  if (pager && pager.classList.contains("pager")) pager.hidden = words.length > 0;
 }
 
 export function enhanceLists(root) {

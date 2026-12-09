@@ -530,6 +530,11 @@ export function installEventHandlers() {
     if (!t.dataset || !t.dataset.omtq) return;
     state.tableQ[t.dataset.omtq] = t.value;
     const tb = t.closest("section") && t.closest("section").querySelector("table");
-    if (tb) applySearch(tb, t.value);
+    if (!t.value.trim()) {
+      // back to normal paging (keeps focus in the box)
+      render();
+      const again = document.querySelector(`input[data-omtq="${CSS.escape(t.dataset.omtq)}"]`);
+      if (again) again.focus();
+    } else if (tb) applySearch(tb, t.value);
   });
 }
