@@ -39,12 +39,22 @@ export function chartSvg(lab, ser, h = 190) {
   );
   lab.forEach(
     (l, i) =>
-      (o += `<text x="${pl + i * g + g / 2}" y="${h - 6}" text-anchor="middle" font-size="9" fill="var(--mut)">${l}</text>`),
+      (o += `<text x="${pl + i * g + g / 2}" y="${h - 6}" text-anchor="middle" font-size="9" fill="var(--mut)">${escapeHtml(l)}</text>`),
   );
   return o + "</svg>";
 }
 
-export const siteOptions = () => state.sites.map((s) => `<option value="${s.id}">${escapeHtml(s.n)}</option>`).join("");
+/** Inline editor for one field of a record (handled by inlineEdit in events.js). */
+export function ef(e, f, { k = "text", w = 120, label = f, req = false, ph = "", opts = null, min = null } = {}) {
+  const v = e[f] === undefined || e[f] === null ? "" : e[f];
+  const a = `data-ef="${escapeHtml(e.id)}" data-f="${f}" data-k="${k}"${req ? ' data-req="1"' : ""} aria-label="${escapeHtml(label)}"`;
+  if (opts)
+    return `<select ${a}>${opts.map((o) => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return `<option value="${escapeHtml(val)}"${String(val) === String(v) ? " selected" : ""}>${escapeHtml(lab)}</option>`; }).join("")}</select>`;
+  const type = k === "num" || k === "int" ? "number" : k === "date" ? "date" : "text";
+  return `<input type="${type}" ${a} value="${escapeHtml(v)}"${ph ? ` placeholder="${escapeHtml(ph)}"` : ""}${min !== null ? ` min="${min}"` : ""}${k === "date" ? "" : ` style="width:${w}px"`}>`;
+}
+
+export const siteOptions = () => state.sites.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.n)}</option>`).join("");
 
 export const monthOptions = (n) =>
   state.monthLabels

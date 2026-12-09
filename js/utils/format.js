@@ -7,6 +7,8 @@ export const toCsv = (r) =>
     .map((a) =>
       a
         .map((x) => {
+          // a text cell starting with = + - @ would run as a formula in Excel: prefix it with '
+          if (typeof x === "string" && /^[=+\-@\t\r]/.test(x) && !/^-?\d+(\.\d+)?$/.test(x)) x = "'" + x;
           x = String(x);
           return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x;
         })

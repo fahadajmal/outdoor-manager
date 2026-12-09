@@ -165,11 +165,11 @@ async function quickSave(hold) {
   if (hasBookingClash(q.s, m, n)) return showWarning("Not added: " + siteName(q.s) + " is already booked in those months.");
   if (hold) {
     if (!exp || exp < today) return showWarning("Pick a hold-until date from today on.");
-    await addEntry({ t: "h", s: q.s, cl, m, n, exp });
+    if (!(await addEntry({ t: "h", s: q.s, cl, m, n, exp }))) return;
     logActivity("Placed a hold on " + siteName(q.s) + " for " + cl);
   } else {
     if (!(a > 0) || a > 1e10) return showWarning("Enter a booking amount above 0 (PKR).");
-    await addEntry({ t: "b", s: q.s, cl, m, n, a });
+    if (!(await addEntry({ t: "b", s: q.s, cl, m, n, a }))) return;
     logActivity("Booked " + siteName(q.s) + " for " + cl);
   }
   state.warning = "";
@@ -179,7 +179,7 @@ async function quickSave(hold) {
 
 // ------------------------------------------------------------ basket
 function basketInput(t) {
-  state.basketDraft[t.dataset.ombd] = t.dataset.ombd === "cl" ? t.value : +t.value;
+  state.basketDraft[t.dataset.ombd] = ["cl", "ag", "br"].includes(t.dataset.ombd) ? t.value : +t.value;
   const el = document.getElementById("omb-sum");
   if (el) el.innerHTML = basketSummaryHtml();
   const c = basketCheck(),
@@ -192,7 +192,7 @@ async function basketQuote() {
   if (!c.rows.length) return;
   if (!cl) return showWarning("Enter the client's name for the quote.");
   if (c.past) return showWarning("Quote not added: it runs past " + state.monthLabels[TRACKED_MONTHS - 1] + ", the last month tracked.");
-  await addEntry({ t: "q", cl, ss: c.rows.map((x) => x.s.id), m: c.m, n: c.n, d: c.disc, price: Math.round(c.total), st: "Quoted", dt: today, why: "" });
+  if (!(await addEntry({ t: "q", cl, ss: c.rows.map((x) => x.s.id), m: c.m, n: c.n, d: c.disc, price: Math.round(c.total), st: "Quoted", dt: today, why: "", ...agencyBrand() }))) return;
   logActivity("Created a quote for " + cl + " from the basket (" + c.rows.length + " sites)");
   finishBasket();
   state.activeTab = "pipe";
@@ -210,13 +210,24 @@ async function basketBookings() {
   for (const x of c.rows) {
     if (!(x.r > 0)) return showWarning(x.s.n + " has no monthly rate. Set one before booking.");
   }
-  for (const x of c.rows) await addEntry({ t: "b", s: x.s.id, cl, m: c.m, n: c.n, a: Math.round(x.r * (1 - c.disc / 100)) });
-  logActivity("Booked " + c.rows.length + " sites for " + cl + " from the basket");
+  let ok = 0;
+  for (const x of c.rows) if (await addEntry({ t: "b", s: x.s.id, cl, m: c.m, n: c.n, a: Math.round(x.r * (1 - c.disc / 100)), ...agencyBrand() })) ok++;
+  if (!ok) return;
+  logActivity("Booked " + ok + " sites for " + cl + " from the basket");
   finishBasket();
   state.activeTab = "book";
   rerender();
   top();
 }
+const agencyBrand = () =>
+  Object.fromEntries(
+    [
+      ["ag", state.basketDraft.ag],
+      ["br", state.basketDraft.br],
+    ]
+      .map(([k, v]) => [k, (v || "").trim()])
+      .filter(([, v]) => v),
+  );
 function finishBasket() {
   setBasket([]);
   state.basketOpen = false;

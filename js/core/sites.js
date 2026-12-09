@@ -2,6 +2,7 @@
 import { builtInSites } from "../config/constants.js";
 import { state } from "../state.js";
 import { sum } from "../utils/format.js";
+import { billedMonthly, bookingSpan, findClash } from "./bookings.js";
 
 export const siteInfo = (id) => ({
   adr: siteById(id).adr || "",
@@ -32,10 +33,14 @@ export function campaigns() {
     .filter((e) => e.t === "b")
     .forEach((e) => {
       const b = Math.min(8, e.m + e.n - 1);
-      o.push({ s: e.s, cl: e.cl, a: e.m, b, v: e.a * (b - e.m + 1) * siteById(e.s).sh });
+      o.push({ s: e.s, cl: e.cl, a: e.m, b, v: billedMonthly(e) * (b - e.m + 1) * siteById(e.s).sh });
     });
   return o;
 }
+
+/** Ownership as typed (free text from imports) -> Own | Vendor | Joint venture. */
+export const ownKind = (v) =>
+  /joint|\bjv\b|share/i.test(v || "") ? "Joint venture" : /vendor|rent|lease|third|hired/i.test(v || "") ? "Vendor" : "Own";
 
 export function rebuildSites() {
   const X = state.settings.sx || {};
@@ -68,6 +73,8 @@ export function rebuildSites() {
           city: e.city || "",
           area: e.area || "",
           ven: e.vendor || "",
+          own: ownKind(e.own),
+          ownRaw: e.own || "",
           cat: e.cat || "",
           code: e.code || "",
           vcode: e.vcode || "",
@@ -84,11 +91,9 @@ export function rebuildSites() {
     );
 }
 
-export function hasBookingClash(id, m, n) {
-  return (
-    state.entries.some((e) => e.t === "b" && e.s === id && m < e.m + e.n && e.m < m + n) ||
-    (siteById(id).v || []).slice(m, m + n).some((x) => x > 0)
-  );
+/** True when site id is booked on any day of months m .. m+n-1 (or of dates sd..ed when given). */
+export function hasBookingClash(id, m, n, { sd, ed, except } = {}) {
+  return !!findClash(id, bookingSpan(sd && ed ? { sd, ed } : { m, n }), except);
 }
 
 const isNearby = (a, b) => a.lat && b.lat && Math.abs(a.lat - b.lat) < 0.0003 && Math.abs(a.lng - b.lng) < 0.0003;

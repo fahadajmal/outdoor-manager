@@ -23,7 +23,7 @@ export const state = {
   editingSite: null,
   reportClient: null,
   importMessage: "",
-  inventoryFilter: { c: "", v: "", k: "" },
+  inventoryFilter: { c: "", v: "", k: "", o: "" },
   packageDraft: { s: [], m: 0, n: 3, d: 0 },
   historyFilter: "all",
   currentMonthIndex: 0,
@@ -50,4 +50,11 @@ export const state = {
   mapSel: null,
   mapStatus: "",
   placing: null,
+  // round 2
+  invoiceNos: {}, // '<site id>|YYYY-MM' -> issued invoice number (database)
+  audit: null, // Owner's change history rows (null = not loaded)
+  auditStatus: "",
+  tableQ: {}, // per-table search text
+  bulk: [], // ids ticked for bulk actions on the lists
+  bookDraft: {},
 };

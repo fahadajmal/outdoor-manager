@@ -44,9 +44,10 @@ export function siteMatches(s) {
     (!f.c || s.city === f.c) &&
     (!f.a || s.area === f.a) &&
     (!f.v || s.ven === f.v) &&
+    (!f.o || (s.own || "Own") === f.o) &&
     (!f.k || s.cat === f.k) &&
     (!f.st || siteStatus(s) === f.st) &&
-    (!q || [s.n, s.cl, s.code, s.city, s.area, siteInfo(s.id).adr].join(" ").toLowerCase().includes(q))
+    (!q || [s.n, s.cl, s.code, s.city, s.area, s.ven, siteInfo(s.id).adr].join(" ").toLowerCase().includes(q))
   );
 }
 
@@ -63,7 +64,7 @@ export function filterBar(count) {
       ["cal", "plan", "Availability calendar"],
     ];
   const stOpts = ["available", "booked", "held", ...(state.caps.siteStatus ? ["maintenance"] : [])];
-  return `<section class="fbar noprint"><div class="fbar-row"><input class="fsearch" data-q="sites" value="${e(state.search.sites)}" placeholder="Search by name, code, client, road or city" aria-label="Search sites">${sel("c", "city", "All cities", f.c)}${sel("a", "area", "All areas", f.a)}${sel("k", "cat", "All types", f.k)}${sel("v", "ven", "All vendors", f.v)}<select data-fl="st" aria-label="Status"><option value="">All statuses</option>${stOpts
+  return `<section class="fbar noprint"><div class="fbar-row"><input class="fsearch" data-q="sites" value="${e(state.search.sites)}" placeholder="Search by name, code, client, road or city" aria-label="Search sites">${sel("c", "city", "All cities", f.c)}${sel("a", "area", "All areas", f.a)}${sel("k", "cat", "All types", f.k)}${sel("v", "ven", "All vendors", f.v)}<select data-fl="o" aria-label="Ownership"><option value="">Own and vendor</option>${["Own", "Vendor", "Joint venture"].map((o) => `<option${f.o === o ? " selected" : ""}>${o}</option>`).join("")}</select><select data-fl="st" aria-label="Status"><option value="">All statuses</option>${stOpts
     .map((x) => `<option value="${x}"${x === f.st ? " selected" : ""}>${STATUS_LABEL[x]}</option>`)
     .join("")}</select><div class="vsw" role="group" aria-label="View">${views
     .map(
@@ -89,7 +90,7 @@ export function gridView(sites) {
         ph = sitePhotos(s.id)[0],
         i = siteInfo(s.id),
         r = rateOf(s.id);
-      return `<article class="scard"><button type="button" class="scard-img" data-omsite="${e(s.id)}" aria-label="Open ${e(s.n)}">${ph ? `<img src="${e(ph)}" alt="" loading="lazy">` : `<span class="noimg">${icon("image", "ic lg")}<small>No photo yet</small></span>`}<span class="scard-tl">${code(s)}</span><span class="scard-tr">${badge(st)}</span><span class="scard-bl">${s.cat ? `<span class="chip-s">${e(s.cat)}</span>` : ""}</span><span class="scard-br">${s.sz ? `<span class="chip-s mono">${e(s.sz)}</span>` : ""}</span></button><div class="scard-b"><h3>${e(s.n)}</h3><p class="note one">${icon("pin", "ic xs")}${e(i.adr || [s.area, s.city].filter(Boolean).join(", ") || "No address yet")}</p><div class="scard-stats"><div><small>Daily reach</small><b class="mono">${i.imp ? formatNumber(i.imp) : "—"}</b></div><div><small>Client now</small><b>${e(st === "booked" ? statusOn(s.id, today).cl : "—")}</b></div></div><div class="scard-f"><div><small>Monthly rate</small><b class="mono rate">${r ? "PKR " + formatNumber(r) : "On request"}</b></div><div class="scard-acts"><button type="button" class="icon-btn" data-omsite="${e(s.id)}" aria-label="View details" title="View details">${icon("eye", "ic sm")}</button>${basketButton(s.id)}</div></div></div></article>`;
+      return `<article class="scard"><button type="button" class="scard-img" data-omsite="${e(s.id)}" aria-label="Open ${e(s.n)}">${ph ? `<img src="${e(ph)}" alt="" loading="lazy">` : `<span class="noimg">${icon("image", "ic lg")}<small>No photo yet</small></span>`}<span class="scard-tl">${code(s)}</span><span class="scard-tr">${badge(st)}</span><span class="scard-bl">${s.cat ? `<span class="chip-s">${e(s.cat)}</span>` : ""}</span><span class="scard-br">${s.sz ? `<span class="chip-s mono">${e(s.sz)}</span>` : ""}</span></button><div class="scard-b"><h3>${e(s.n)}${s.own === "Vendor" ? ' <span class="badge vend" title="Rented from ' + e(s.ven || "a vendor") + '">Vendor</span>' : ""}</h3><p class="note one">${icon("pin", "ic xs")}${e(i.adr || [s.area, s.city].filter(Boolean).join(", ") || "No address yet")}</p><div class="scard-stats"><div><small>Daily reach</small><b class="mono">${i.imp ? formatNumber(i.imp) : "—"}</b></div><div><small>Client now</small><b>${e(st === "booked" ? statusOn(s.id, today).cl : "—")}</b></div></div><div class="scard-f"><div><small>Monthly rate</small><b class="mono rate">${r ? "PKR " + formatNumber(r) : "On request"}</b></div><div class="scard-acts"><button type="button" class="icon-btn" data-omsite="${e(s.id)}" aria-label="View details" title="View details">${icon("eye", "ic sm")}</button>${basketButton(s.id)}</div></div></div></article>`;
     })
     .join("");
   return `<div class="sgrid">${cards}</div>${sites.length > shown.length ? `<div class="more"><button type="button" class="btn-ghost" data-ommore="1">Show more (${sites.length - shown.length} left)</button></div>` : ""}`;
@@ -177,7 +178,7 @@ export function basketView() {
     d = state.basketDraft;
   if (!ids.length)
     return `<section class="basket" id="om-basket"><div class="quick-h"><h2>${icon("basket", "ic")} Booking basket</h2><button type="button" class="icon-btn" data-ombclose="1" aria-label="Close basket">${icon("close", "ic sm")}</button></div><div class="empty">${icon("basket", "ic lg")}<b>Your basket is empty</b><span>Add sites from the grid, the table or a site's page.</span></div></section>`;
-  return `<section class="basket" id="om-basket"><div class="quick-h"><h2>${icon("basket", "ic")} Booking basket <span class="cnt-pill">${ids.length}</span></h2><button type="button" class="icon-btn" data-ombclose="1" aria-label="Close basket">${icon("close", "ic sm")}</button></div><div class="f"><label>Client<input id="omb-cl" data-ombd="cl" list="om-clients" value="${e(d.cl)}" placeholder="Client name"></label><label>From<select id="omb-m" data-ombd="m">${state.monthLabels
+  return `<section class="basket" id="om-basket"><div class="quick-h"><h2>${icon("basket", "ic")} Booking basket <span class="cnt-pill">${ids.length}</span></h2><button type="button" class="icon-btn" data-ombclose="1" aria-label="Close basket">${icon("close", "ic sm")}</button></div><div class="f"><label>Client<input id="omb-cl" data-ombd="cl" list="om-clients" value="${e(d.cl)}" placeholder="Client name"></label><label>Agency<input id="omb-ag" data-ombd="ag" value="${e(d.ag || "")}" placeholder="optional"></label><label>Brand<input id="omb-br" data-ombd="br" value="${e(d.br || "")}" placeholder="optional"></label><label>From<select id="omb-m" data-ombd="m">${state.monthLabels
     .slice(0, TRACKED_MONTHS)
     .map((l, i) => `<option value="${i}"${i === +d.m ? " selected" : ""}>${l}</option>`)
     .join("")}</select></label><label>Months<input id="omb-n" data-ombd="n" type="number" min="1" max="9" value="${+d.n || 1}" style="width:80px"></label><label>Discount %<input id="omb-d" data-ombd="d" type="number" min="0" max="90" value="${+d.d || 0}" style="width:90px"></label></div><div id="omb-sum">${basketSummaryHtml()}</div><div class="f bacts"><button type="button" class="btn-cta" data-ombq="1">${icon("inv", "ic sm")}<span>Create one quote</span></button><button type="button" class="btn" data-ombb="1"${basketCheck().clashes.length || basketCheck().past ? " disabled" : ""}>${icon("book", "ic sm")}<span>Create ${ids.length} booking${ids.length > 1 ? "s" : ""}</span></button><button type="button" class="lk" data-ombclr="1">Empty basket</button></div>${clientDatalist()}</section>`;
@@ -206,7 +207,9 @@ export function siteDetailView(k) {
     ["Size", s.sz || "—", "mono"],
     ["Type / format", s.cat || "—"],
     ["Company share", s.sh < 1 ? (s.sh * 100).toFixed(1) + "%" : "Own"],
+    ["Ownership", s.own || "Own"],
     ["Vendor / media owner", s.ven || "—"],
+    ...(s.own === "Vendor" ? [["Vendor rent / month", row.cost != null ? "PKR " + formatNumber(row.cost / 9 / (s.sh || 1)) : "—", "mono"]] : []),
     ["City / area", [s.city, s.area].filter(Boolean).join(", ") || "—"],
     ["Faces", s.faces || 1, "mono"],
     ["Daily impressions", i.imp ? formatNumber(i.imp) + " (" + (i.src || "Estimate") + ")" : "—", "mono"],

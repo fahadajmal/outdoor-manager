@@ -4,10 +4,20 @@ import { monthEnd, today } from "./calendar.js";
 import { clientAt, rebuildSites, siteById } from "./sites.js";
 import { state } from "../state.js";
 import { escapeHtml, formatNumber, invoiceHash, ratio, signClass, sum } from "../utils/format.js";
+import { billedMonthly } from "./bookings.js";
+
+/** Calendar key of a tracked month: 'YYYY-MM'. */
+export const monthKey = (m) => {
+  const d = new Date(state.startYear, state.startMonth - 1 + m, 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+};
+/** Key the database numbers invoices by: '<site id>|YYYY-MM' (survives a change of first month). */
+export const invoiceKey = (sid, m) => sid + "|" + monthKey(m);
 
 export function buildInvoices(k) {
   const now = new Date(today + "T00:00:00"),
-    o = [];
+    o = [],
+    used = new Set(Object.values(state.invoiceNos || {}));
   k.rows.forEach((r) => {
     for (let m = 0; m < 9; m++) {
       const sub = r.V[m];
@@ -30,14 +40,21 @@ export function buildInvoices(k) {
         paid: !!pd,
         pid: pd && pd.id,
         st: pd ? "Paid" : !iss ? "Scheduled" : due < now ? "Overdue" : "Issued",
-        no:
-          "INV-" +
-          String(new Date(state.startYear, state.startMonth - 1 + m, 1).getFullYear()).slice(2) +
-          String(new Date(state.startYear, state.startMonth - 1 + m, 1).getMonth() + 1).padStart(2, "0") +
-          "-" +
-          invoiceHash(r.s.id),
+        nk: invoiceKey(r.s.id, m),
+        no: state.invoiceNos[invoiceKey(r.s.id, m)] || "",
       });
     }
+  });
+  // No number from the database yet (upgrade not applied, or not issued yet): a provisional
+  // number that is still unique on this screen (two sites can share a hash).
+  o.forEach((x) => {
+    if (x.no) return;
+    let no = "INV-" + monthKey(x.m).slice(2, 4) + monthKey(x.m).slice(5, 7) + "-" + invoiceHash(x.s.id),
+      i = 2;
+    while (used.has(no)) no = no.replace(/(-\d+)?$/, "") + "-" + i++;
+    used.add(no);
+    x.no = no;
+    x.prov = true;
   });
   return o;
 }
@@ -51,7 +68,7 @@ export function bookedValueByClient() {
     .filter((e) => e.t === "b")
     .forEach((e) => {
       const s = siteById(e.s);
-      bv[e.cl] = (bv[e.cl] || 0) + e.a * Math.min(e.n, 9 - e.m) * s.sh;
+      bv[e.cl] = (bv[e.cl] || 0) + billedMonthly(e) * Math.min(e.n, 9 - e.m) * s.sh;
     });
   return bv;
 }
@@ -191,12 +208,14 @@ export function calc() {
       .forEach((e) => {
         if (e.m >= 0 && e.m < 9) c[e.m] += +e.a;
       });
+    let foc = 0;
     state.entries
       .filter((e) => e.s === s.id && e.t === "b")
       .forEach((e) => {
+        foc += ((+e.a || 0) - billedMonthly(e)) * Math.max(0, Math.min(e.n, 9 - e.m)) * s.sh;
         for (let i = 0; i < e.n; i++) {
           const m = e.m + i;
-          if (m < 9) v[m] += +e.a;
+          if (m < 9) v[m] += billedMonthly(e); // FOC days are occupied but not billed
         }
       });
     const C = c.map((x) => x * s.sh),
@@ -208,7 +227,8 @@ export function calc() {
     }
     const rev = sum(V),
       cost = sum(C);
-    return { s, C, V, rate, rev, cost, net: rev - cost, occ: ratio(rev, rate * s.sh * 9) };
+    // occupancy counts FOC days as occupied (they are booked, just not billed)
+    return { s, C, V, rate, rev, cost, net: rev - cost, foc, occ: ratio(rev + foc, rate * s.sh * 9) };
   });
   let cum = 0;
   const cu = rec.map((x, i) => (cum += x - paid[i]));

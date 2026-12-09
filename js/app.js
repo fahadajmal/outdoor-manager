@@ -56,6 +56,13 @@ window.addEventListener("omb-status", (e) => {
   state.currentUser = r.me;
   const caps = OMB.caps || {};
   state.caps = { siteStatus: caps.sites !== false, proofReview: caps.field_proofs !== false, audit: caps.audit === true, invoices: caps.invoices === true, round2: caps.round2 === true };
+  if (state.caps.invoices)
+    OMB.invoiceNumbers()
+      .then((m) => {
+        state.invoiceNos = m;
+        render();
+      })
+      .catch(() => {});
   state.db.collection("entries").onSnapshot(
     (q) => {
       state.entries = q.docs.map((d) => ({ id: d.id, ...d.data() }));

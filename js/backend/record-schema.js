@@ -68,6 +68,12 @@ export const ENTRY_TYPES = {
       ["m", "start_month_index", "integer"],
       ["n", "months", "integer"],
       ["a", "monthly_amount", "numeric"],
+      // added by supabase/migrations/20261209000000_round2.sql (4th item = migration tag)
+      ["ag", "agency", "text", "round2"],
+      ["br", "brand", "text", "round2"],
+      ["sd", "start_date", "date", "round2"],
+      ["ed", "end_date", "date", "round2"],
+      ["foc", "foc_days", "integer", "round2"],
     ],
   },
   h: {
@@ -94,6 +100,12 @@ export const ENTRY_TYPES = {
       ["st", "status", "text"],
       ["dt", "quoted_on", "date"],
       ["why", "lost_reason", "text"],
+      // added by supabase/migrations/20261209000000_round2.sql (4th item = migration tag)
+      ["ag", "agency", "text", "round2"],
+      ["br", "brand", "text", "round2"],
+      ["sd", "start_date", "date", "round2"],
+      ["ed", "end_date", "date", "round2"],
+      ["foc", "foc_days", "integer", "round2"],
     ],
   },
   y: {
@@ -205,6 +217,8 @@ export const SETTINGS_SCHEMA = {
     ["permits", "permits", "object"],
     ["inv", "site_info", "object"],
     ["sx", "site_overrides", "object"],
+    // added by supabase/migrations/20261209000000_round2.sql
+    ["fy", "fiscal_year_start", "integer", "round2"],
   ],
 };
 
@@ -213,15 +227,15 @@ export const SETTINGS_SCHEMA = {
  * database has not had that migration yet, the app drops those fields from the
  * mapping (they then travel in "extra", or the UI hides them).
  */
+const ALL_SCHEMAS = () => [...Object.values(ENTRY_TYPES), CLIENT_SCHEMA, SETTINGS_SCHEMA];
 export const taggedColumns = (tag) =>
   Object.fromEntries(
-    Object.values(ENTRY_TYPES)
+    ALL_SCHEMAS()
       .map((d) => [d.table, d.fields.filter((f) => f[3] === tag).map((f) => f[1])])
       .filter(([, c]) => c.length),
   );
 export function dropTaggedFields(tag, table) {
-  for (const d of Object.values(ENTRY_TYPES))
-    if (!table || d.table === table) d.fields = d.fields.filter((f) => f[3] !== tag);
+  for (const d of ALL_SCHEMAS()) if (!table || d.table === table) d.fields = d.fields.filter((f) => f[3] !== tag);
 }
 
 export const TABLE_TO_TYPE = Object.fromEntries(Object.entries(ENTRY_TYPES).map(([t, d]) => [d.table, t]));

@@ -14,6 +14,7 @@ import { escapeHtml } from "../utils/format.js";
 import { OMB } from "../backend/index.js";
 import { icon } from "./icons.js";
 import { enhance, pageHeader, themeSwitch } from "./shell.js";
+import { enhanceLists } from "./lists.js";
 
 export function render() {
   applyStart(state.settings.start);
@@ -100,6 +101,7 @@ export function render() {
   const main = $("#main");
   main.innerHTML = pageHeader(state.activeTab, tabLabel) + w + renderView(calc());
   enhance(main);
+  enhanceLists(main);
   if (state.activeTab === "map") mountMap(render, savePick);
   if (state.activeTab === "proof") scrollStrip();
 }
