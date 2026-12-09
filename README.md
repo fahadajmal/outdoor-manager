@@ -122,6 +122,10 @@ Undo: `supabase/rollback/20261208000000_features_down.sql` (copies the values ba
 the features migration) adds:
 
 * **Change history** (`audit_log`): a database trigger on every data table records each update
+  Entries older than **12 months** are deleted automatically, at most once a day, without pg_cron:
+  whenever a new history row is written (someone changes or deletes a record) and whenever a monthly
+  snapshot is taken (keep-alive). The last trim is remembered in `private.audit_maintenance`; a failed
+  trim never blocks a save. To see or export the history before it ages out, use Reports -> Change history.
   as `{"column": {"old": .., "new": ..}}` and keeps the whole row of every deleted record, with
   who and when. Only the Owner can read it (Reports -> Change history); nobody can write, edit
   or delete it through the API. Changes from the SQL editor / scheduled jobs are not recorded.

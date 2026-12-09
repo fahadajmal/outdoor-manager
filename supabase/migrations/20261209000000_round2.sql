@@ -356,6 +356,59 @@ do $$ begin
   end if;
 end $$;
 
+-- ---------------------------------------------------------------- change history: 12-month retention (no pg_cron)
+-- Change-history rows older than 12 months are deleted automatically, at most
+-- once a day, piggybacked on work the database already does:
+--   * every new change-history row (someone changed or deleted a record);
+--   * every scheduled monthly snapshot (row in backups.snapshots, taken by the
+--     keep-alive / pg_cron; attached only when the backups migration is installed).
+-- private.audit_maintenance remembers the last trim so the check is one index
+-- lookup; a trim that fails (for example lock timeout) never fails the user's save.
+create table if not exists private.audit_maintenance (
+  id          boolean primary key default true check (id),
+  last_prune  timestamptz,
+  last_rows   integer
+);
+insert into private.audit_maintenance (id) values (true) on conflict do nothing;
+revoke all on private.audit_maintenance from public, anon, authenticated;
+
+create or replace function private.om_audit_prune(p_force boolean default false)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare v_last timestamptz; v_n integer := 0;
+begin
+  if not pg_try_advisory_xact_lock(7105) then return 0; end if;  -- another trim is running
+  select last_prune into v_last from private.audit_maintenance where id;
+  if not p_force and v_last is not null and v_last > now() - interval '1 day' then return 0; end if;
+  delete from public.audit_log where at < now() - interval '12 months';
+  get diagnostics v_n = row_count;
+  update private.audit_maintenance set last_prune = now(), last_rows = v_n where id;
+  return v_n;
+end $$;
+revoke execute on function private.om_audit_prune(boolean) from public, anon, authenticated;
+
+create or replace function private.om_audit_prune_trg()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  begin
+    perform private.om_audit_prune(false);
+  exception when others then
+    null;  -- housekeeping must never block a save
+  end;
+  return null;
+end $$;
+revoke execute on function private.om_audit_prune_trg() from public, anon, authenticated;
+drop trigger if exists audit_log_prune on public.audit_log;
+create trigger audit_log_prune after insert on public.audit_log
+  for each statement execute function private.om_audit_prune_trg();
+do $$ begin
+  if to_regclass('backups.snapshots') is not null then
+    drop trigger if exists snapshots_audit_prune on backups.snapshots;
+    create trigger snapshots_audit_prune after insert on backups.snapshots
+      for each statement execute function private.om_audit_prune_trg();
+  end if;
+end $$;
+select private.om_audit_prune(true);  -- trim once when the migration runs
+
 commit;
 
 notify pgrst, 'reload schema';

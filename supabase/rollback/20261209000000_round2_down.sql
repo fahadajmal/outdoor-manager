@@ -46,7 +46,16 @@ end $$;
 drop function if exists public.om_assign_invoice_numbers(text[]);
 drop table if exists public.invoice_numbers;
 drop sequence if exists public.invoice_no_seq;
+drop trigger if exists audit_log_prune on public.audit_log;
+do $$ begin
+  if to_regclass('backups.snapshots') is not null then
+    drop trigger if exists snapshots_audit_prune on backups.snapshots;
+  end if;
+end $$;
 drop table if exists public.audit_log;
+drop function if exists private.om_audit_prune_trg();
+drop function if exists private.om_audit_prune(boolean);
+drop table if exists private.audit_maintenance;
 drop function if exists private.om_audit();
 drop function if exists private.om_validate();
 drop function if exists private.om_check(text, jsonb);
