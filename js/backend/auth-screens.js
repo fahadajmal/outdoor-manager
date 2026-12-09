@@ -2,11 +2,48 @@
  * Sign-in, sign-up, password reset and "waiting for approval" screens.
  * Styles live in styles.css (#omauth).
  */
+import { icon } from "../ui/icons.js";
+import { themeSwitch } from "../ui/shell.js";
+
 const esc = (s) =>
   String(s == null ? "" : s).replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
+
+const SUBTITLES = {
+  signin: "Welcome back. Sign in to manage your sites.",
+  signup: "Create your account to get started.",
+  reset: "We will email you a link to choose a new password.",
+  recovery: "Choose a new password for your account.",
+};
+
+/** Split screen: branded hero on the left, the form card on the right. All static text. */
+function frame(card) {
+  return (
+    '<div class="auth">' +
+    '<aside class="auth-hero"><div class="auth-brand"><span class="logo">' +
+    icon("logo") +
+    '</span><span class="brand-name">Outdoor <em>Manager</em></span></div>' +
+    '<div class="auth-pitch"><span class="eyebrow dark">Billboard business, organised</span>' +
+    "<h2>Run every billboard site from one place.</h2>" +
+    "<p>Inventory, bookings, invoices, field proof and cash flow for your outdoor advertising sites, shared with your team in real time.</p>" +
+    '<ul class="auth-feat">' +
+    ["sites:Sites, rates and permits", "plan:Bookings, holds and the availability planner", "inv:Invoices, receivables and cash flow", "proof:Day and night field proof"]
+      .map((x) => {
+        const [i, t] = x.split(":");
+        return "<li>" + icon(i, "ic sm") + "<span>" + t + "</span></li>";
+      })
+      .join("") +
+    "</ul></div>" +
+    '<div class="auth-foot">Your data is private to your team. Each person sees only what their role allows.</div></aside>' +
+    '<div class="auth-main"><div class="auth-top">' +
+    themeSwitch() +
+    "</div>" +
+    card +
+    "</div></div>"
+  );
+}
 
 const describeError = (e) => (e && (e.message || e.error_description || e.msg)) || String(e);
 
@@ -60,9 +97,13 @@ export function authScreen({ sb, configured, recovery = false }) {
 
     function draw() {
       const needsPassword = mode !== "reset";
-      root.innerHTML =
-        '<div class="card"><h1>Outdoor Manager</h1><div class="note">' +
+      root.innerHTML = frame(
+        '<div class="card"><div class="card-brand">' +
+        icon("logo", "ic") +
+        "<span>Outdoor Manager</span></div><h1>" +
         TITLES[mode] +
+        '</h1><div class="note">' +
+        SUBTITLES[mode] +
         "</div>" +
         (!configured
           ? '<div class="warn" style="margin-top:12px">Supabase is not configured yet. Put your project URL and public key in <b>config.js</b> (see README). Until then you can only use the app offline, in this browser.</div>'
@@ -99,7 +140,8 @@ export function authScreen({ sb, configured, recovery = false }) {
         (mode === "signup"
           ? '<p class="note">The first account created becomes the Owner. Later accounts wait for the Owner to approve them and assign a role.</p>'
           : "") +
-        "</div>";
+        "</div>",
+      );
       root.querySelectorAll("[data-m]").forEach((b) => {
         b.onclick = () => {
           mode = b.dataset.m;
@@ -162,13 +204,16 @@ export function authScreen({ sb, configured, recovery = false }) {
 /** Shown to signed-in users whose role is still Pending; polls until approved. */
 export function pendingScreen({ profile, loadProfile, isApproved, signOut }) {
   return showScreen((root, done) => {
-    root.innerHTML =
-      '<div class="card"><h1>Outdoor Manager</h1><div class="note">Signed in as ' +
+    root.innerHTML = frame(
+      '<div class="card"><div class="card-brand">' +
+      icon("logo", "ic") +
+      "<span>Outdoor Manager</span></div><h1>Almost there</h1><div class=\"note\">Signed in as " +
       esc(profile.email) +
       "</div>" +
       "<p>Your account is waiting for approval. Ask the Owner to open <b>Users</b> and give you a role (Sales, Field or Accounts).</p>" +
       '<form><button class="btn" type="button" id="omchk">Check again</button></form>' +
-      '<div class="links"><button class="lk" id="omout">Sign out</button></div></div>';
+      '<div class="links"><button class="lk" id="omout">Sign out</button></div></div>',
+    );
     let timer = null;
     const finish = (p) => {
       clearInterval(timer);

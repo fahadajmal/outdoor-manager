@@ -10,10 +10,10 @@ import { escapeHtml, formatDate, formatMillions, formatNumber, signClass, sum } 
 export function campaignHistoryView() {
   const st = (c) =>
       c.b < state.currentMonthIndex ? "Completed" : c.a > state.currentMonthIndex ? "Scheduled" : "Live",
-    L = campaigns()
-      .map((c) => ({ ...c, st: st(c) }))
-      .filter((c) => state.historyFilter === "all" || c.st === state.historyFilter);
-  return `<section><h2>Campaign history</h2><div class="f">${["all", "Live", "Scheduled", "Completed"].map((x) => `<button class="lk" data-hf="${x}"${x === state.historyFilter ? ' style="text-decoration:underline"' : ""}>${x === "all" ? "All" : x}</button>`).join("")}</div><div class="sc"><table><thead><tr><th>Site</th><th>Client</th><th>Period</th><th>Value (company share)</th><th>Status</th></tr></thead><tbody>${L.map((c) => `<tr><td>${escapeHtml(siteName(c.s))}</td><td>${escapeHtml(c.cl)}</td><td>${state.monthLabels[c.a]} to ${state.monthLabels[c.b]}</td><td>${formatNumber(c.v)}</td><td>${c.st}</td></tr>`).join("") || '<tr><td colspan="5" class="note">None.</td></tr>'}</tbody></table></div><p class="note">Built from the monthly bookings, so exact start and end dates are not tracked yet.</p></section>`;
+    all = campaigns().map((c) => ({ ...c, st: st(c) })),
+    L = all.filter((c) => state.historyFilter === "all" || c.st === state.historyFilter),
+    count = (x) => (x === "all" ? all.length : all.filter((c) => c.st === x).length);
+  return `<section><h2>Campaign history</h2><div class="chips" role="group" aria-label="Filter campaigns">${["all", "Live", "Scheduled", "Completed"].map((x) => `<button class="chip${x === state.historyFilter ? " on" : ""}" data-hf="${x}" aria-pressed="${x === state.historyFilter}">${x === "all" ? "All" : x}<span class="cnt">${count(x)}</span></button>`).join("")}</div><div class="sc"><table><thead><tr><th>Site</th><th>Client</th><th>Period</th><th>Value (company share)</th><th>Status</th></tr></thead><tbody>${L.map((c) => `<tr><td>${escapeHtml(siteName(c.s))}</td><td>${escapeHtml(c.cl)}</td><td>${state.monthLabels[c.a]} to ${state.monthLabels[c.b]}</td><td>${formatNumber(c.v)}</td><td>${c.st}</td></tr>`).join("") || '<tr><td colspan="5" class="note">None.</td></tr>'}</tbody></table></div><p class="note">Built from the monthly bookings, so exact start and end dates are not tracked yet.</p></section>`;
 }
 
 export function packageBuilderView() {
@@ -139,9 +139,9 @@ export function campaignReportView() {
 export function activityLogView() {
   const L = state.entries
     .filter((e) => e.t === "l")
-    .sort((a, b) => b.at.localeCompare(a.at))
+    .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")))
     .slice(0, 40);
-  return `<section><h2>Activity log</h2><div class="sc"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${L.map((e) => `<tr><td>${escapeHtml(e.at.slice(0, 16).replace("T", " "))}</td><td>${escapeHtml(e.who)}</td><td style="text-align:left">${escapeHtml(e.what)}</td></tr>`).join("") || '<tr><td colspan="3" class="note">Nothing logged yet.</td></tr>'}</tbody></table></div><p class="note">Names are typed in the top bar by each person, so they are not verified. The View as selector only changes what a person sees; use the page's sharing settings to control who can change data.</p></section>`;
+  return `<section><h2>Activity log</h2><div class="sc"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${L.map((e) => `<tr><td>${escapeHtml(String(e.at || "").slice(0, 16).replace("T", " "))}</td><td>${escapeHtml(e.who)}</td><td style="text-align:left">${escapeHtml(e.what)}</td></tr>`).join("") || '<tr><td colspan="3" class="note">Nothing logged yet.</td></tr>'}</tbody></table></div><p class="note">Names are typed in the top bar by each person, so they are not verified. The View as selector only changes what a person sees; use the page's sharing settings to control who can change data.</p></section>`;
 }
 
 export function receivablesView() {

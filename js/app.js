@@ -3,6 +3,7 @@ import { applyStart } from "./core/calendar.js";
 import { showWarning } from "./data/actions.js";
 import { state } from "./state.js";
 import { installEventHandlers } from "./ui/events.js";
+import { installShellHandlers } from "./ui/shell.js";
 import { render } from "./ui/render.js";
 import { $ } from "./utils/dom.js";
 import { escapeHtml } from "./utils/format.js";
@@ -11,6 +12,7 @@ import { OMB } from "./backend/index.js";
 applyStart();
 
 installEventHandlers();
+installShellHandlers(() => render());
 
 try {
   state.localData = JSON.parse(localStorage.getItem("om-local") || "null");
